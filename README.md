@@ -59,6 +59,27 @@ first: open `pom.xml` as a Maven project. Set the project JDK to 21 or newer.
 
 The IDE reopens the last project.
 
+## Install on Linux
+
+`install.sh` builds the jar if needed, then adds a `macroscript` command, a menu entry
+(under Development) and an icon:
+
+```sh
+./install.sh                    # for you only, in ~/.local (no root needed)
+sudo ./install.sh --system      # for every user, in /opt and /usr
+```
+
+Run it again after pulling changes to upgrade. To remove it:
+
+```sh
+./uninstall.sh                  # or ~/.local/share/macroscript-ide/uninstall.sh
+sudo ./uninstall.sh --system    # for an install for every user
+./uninstall.sh --purge          # also remove your IDE settings (theme, recent projects)
+```
+
+The uninstaller never touches your projects or `.ms` files. A copy of it is kept with the
+program, so it still works after you delete the source folder.
+
 ## Using the IDE
 
 | Task | How |
