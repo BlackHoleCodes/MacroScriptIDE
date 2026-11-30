@@ -6,6 +6,8 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
 import javax.swing.KeyStroke;
+import javax.swing.event.TreeExpansionEvent;
+import javax.swing.event.TreeWillExpandListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
@@ -22,10 +24,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Stream;
 
 /** The project tool window: a tree of the files in the project folder. */
@@ -58,6 +58,20 @@ final class ProjectView extends JPanel {
         tree.setRootVisible(true);
         tree.setShowsRootHandles(true);
         tree.setCellRenderer(new FileRenderer());
+        tree.addTreeWillExpandListener(new TreeWillExpandListener() {
+            @Override
+            public void treeWillExpand(TreeExpansionEvent event) {
+                if (event.getPath().getLastPathComponent() instanceof FileNode node && !node.loaded) {
+                    node.loadChildren();
+                    ((DefaultTreeModel) tree.getModel()).nodeStructureChanged(node);
+                }
+            }
+
+            @Override
+            public void treeWillCollapse(TreeExpansionEvent event) {
+                // Nothing to do: the entries stay loaded until the next refresh.
+            }
+        });
         tree.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
@@ -86,35 +100,57 @@ final class ProjectView extends JPanel {
         add(new JScrollPane(tree), BorderLayout.CENTER);
     }
 
+    /** The tree, for tests. */
+    JTree tree() {
+        return tree;
+    }
+
     void setProject(Project newProject) {
         project = newProject;
         refresh();
         tree.expandRow(0);
     }
 
-    /** Reads the folder again. Folders that were open stay open. */
+    /**
+     * Reads the project folder again. Folders that were open stay open. Only the open
+     * folders are read, so this is quick also for a large project.
+     */
     void refresh() {
         if (project == null) {
             tree.setModel(new DefaultTreeModel(new DefaultMutableTreeNode("No project")));
             return;
         }
-        Set<Path> expanded = expandedPaths();
+        List<Path> expanded = expandedPaths();
         Optional<Path> selected = selectedPath();
-        DefaultMutableTreeNode root = node(project.root());
+        FileNode root = new FileNode(project.root(), true);
+        // Read the project folder before the tree shows the model, so the tree sees its entries.
+        root.loadChildren();
         tree.setModel(new DefaultTreeModel(root));
-        restoreExpanded(root, expanded);
-        selected.ifPresent(path -> select(root, path));
+        // Parents first, so each folder's node exists when it is opened.
+        expanded.sort(Comparator.comparingInt(Path::getNameCount));
+        for (Path folder : expanded) {
+            find(root, folder).ifPresent(node -> tree.expandPath(new TreePath(node.getPath())));
+        }
+        selected.flatMap(path -> find(root, path)).ifPresent(node -> tree.setSelectionPath(new TreePath(node.getPath())));
     }
 
-    private void select(DefaultMutableTreeNode root, Path path) {
-        Enumeration<javax.swing.tree.TreeNode> nodes = root.breadthFirstEnumeration();
-        while (nodes.hasMoreElements()) {
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) nodes.nextElement();
-            if (path.equals(node.getUserObject())) {
-                tree.setSelectionPath(new TreePath(node.getPath()));
-                return;
-            }
+    /** The node of a path, if its folder is open (loaded). */
+    private static Optional<FileNode> find(FileNode root, Path path) {
+        if (!path.startsWith(root.path)) {
+            return Optional.empty();
         }
+        FileNode current = root;
+        for (Path part : root.path.relativize(path)) {
+            if (part.toString().isEmpty()) {
+                break;
+            }
+            Optional<FileNode> child = current.loadedChild(current.path.resolve(part));
+            if (child.isEmpty()) {
+                return Optional.empty();
+            }
+            current = child.get();
+        }
+        return Optional.of(current);
     }
 
     /** The selected file or folder. */
@@ -135,18 +171,68 @@ final class ProjectView extends JPanel {
         return project == null ? Optional.empty() : Optional.of(project.root());
     }
 
-    private DefaultMutableTreeNode node(Path path) {
-        DefaultMutableTreeNode node = new DefaultMutableTreeNode(path);
-        if (Files.isDirectory(path)) {
-            for (Path child : children(path)) {
-                node.add(node(child));
+    private List<Path> expandedPaths() {
+        List<Path> expanded = new ArrayList<>();
+        Enumeration<TreePath> paths = tree.getExpandedDescendants(new TreePath(tree.getModel().getRoot()));
+        if (paths != null) {
+            while (paths.hasMoreElements()) {
+                if (paths.nextElement().getLastPathComponent() instanceof FileNode node) {
+                    expanded.add(node.path);
+                }
             }
         }
-        return node;
+        return expanded;
     }
 
-    /** The visible children of a folder: folders first, then files, by name. Hidden files are left out. */
-    private static List<Path> children(Path folder) {
+    /**
+     * A file or folder in the tree. A folder reads its entries only when it is first opened,
+     * so a large project does not freeze the window. Until then it holds one placeholder
+     * child, so the tree still shows that it can be opened.
+     */
+    private static final class FileNode extends DefaultMutableTreeNode {
+
+        private final Path path;
+        private final boolean directory;
+        private boolean loaded;
+
+        FileNode(Path path, boolean directory) {
+            super(path);
+            this.path = path;
+            this.directory = directory;
+            if (directory) {
+                add(new DefaultMutableTreeNode("Loading..."));
+            }
+        }
+
+        @Override
+        public boolean isLeaf() {
+            return !directory;
+        }
+
+        /** Reads the folder's entries, the first time only. */
+        void loadChildren() {
+            if (!directory || loaded) {
+                return;
+            }
+            loaded = true;
+            removeAllChildren();
+            for (Path child : listFolder(path)) {
+                add(new FileNode(child, Files.isDirectory(child)));
+            }
+        }
+
+        Optional<FileNode> loadedChild(Path childPath) {
+            for (int i = 0; loaded && i < getChildCount(); i++) {
+                if (getChildAt(i) instanceof FileNode child && child.path.equals(childPath)) {
+                    return Optional.of(child);
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    /** The visible entries of one folder: folders first, then files, by name. Hidden files are left out. */
+    private static List<Path> listFolder(Path folder) {
         try (Stream<Path> entries = Files.list(folder)) {
             return entries.filter(p -> !p.getFileName().toString().startsWith("."))
                     .sorted(Comparator.comparing((Path p) -> !Files.isDirectory(p))
@@ -154,34 +240,6 @@ final class ProjectView extends JPanel {
                     .toList();
         } catch (IOException e) {
             return List.of();
-        }
-    }
-
-    private Set<Path> expandedPaths() {
-        Set<Path> expanded = new HashSet<>();
-        Enumeration<TreePath> paths = tree.getExpandedDescendants(new TreePath(tree.getModel().getRoot()));
-        if (paths != null) {
-            while (paths.hasMoreElements()) {
-                Object node = ((DefaultMutableTreeNode) paths.nextElement().getLastPathComponent()).getUserObject();
-                if (node instanceof Path path) {
-                    expanded.add(path);
-                }
-            }
-        }
-        return expanded;
-    }
-
-    private void restoreExpanded(DefaultMutableTreeNode root, Set<Path> expanded) {
-        List<DefaultMutableTreeNode> toExpand = new ArrayList<>();
-        Enumeration<javax.swing.tree.TreeNode> nodes = root.breadthFirstEnumeration();
-        while (nodes.hasMoreElements()) {
-            DefaultMutableTreeNode node = (DefaultMutableTreeNode) nodes.nextElement();
-            if (expanded.contains(node.getUserObject())) {
-                toExpand.add(node);
-            }
-        }
-        for (DefaultMutableTreeNode node : toExpand) {
-            tree.expandPath(new TreePath(node.getPath()));
         }
     }
 
@@ -232,10 +290,10 @@ final class ProjectView extends JPanel {
         public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded,
                                                       boolean leaf, int row, boolean hasFocus) {
             super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
-            if (((DefaultMutableTreeNode) value).getUserObject() instanceof Path path) {
-                Path fileName = path.getFileName();
-                setText(fileName == null ? path.toString() : fileName.toString());
-                if (Files.isDirectory(path)) {
+            if (value instanceof FileNode node) {
+                Path fileName = node.path.getFileName();
+                setText(fileName == null ? node.path.toString() : fileName.toString());
+                if (node.directory) {
                     setIcon(expanded ? getOpenIcon() : getClosedIcon());
                 }
             }
