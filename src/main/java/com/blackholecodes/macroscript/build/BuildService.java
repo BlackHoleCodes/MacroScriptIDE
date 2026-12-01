@@ -4,6 +4,7 @@ import com.blackholecodes.macroscript.ast.MacroFile;
 import com.blackholecodes.macroscript.compiler.CompileResult;
 import com.blackholecodes.macroscript.compiler.Compiler;
 import com.blackholecodes.macroscript.compiler.DirectoryActionBlockResolver;
+import com.blackholecodes.macroscript.compiler.SourceFiles;
 import com.blackholecodes.macroscript.compiler.SourceUnit;
 import com.blackholecodes.macroscript.decompiler.DecompileResult;
 import com.blackholecodes.macroscript.decompiler.DecompiledFile;
@@ -17,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 /**
  * Compiles {@code .ms} files to JSON files and decompiles exports to {@code .ms} files.
@@ -63,12 +63,10 @@ public final class BuildService {
      */
     public List<Path> macroFiles(Path projectRoot) throws IOException {
         List<Path> macros = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(projectRoot)) {
-            for (Path file : files.filter(BuildService::isSourceFile).sorted().toList()) {
-                MacroFile parsed = SourceParser.parse(Files.readString(file)).file();
-                if (!parsed.isActionBlock()) {
-                    macros.add(file);
-                }
+        for (Path file : SourceFiles.find(projectRoot)) {
+            MacroFile parsed = SourceParser.parse(Files.readString(file)).file();
+            if (!parsed.isActionBlock()) {
+                macros.add(file);
             }
         }
         return macros;
@@ -94,10 +92,6 @@ public final class BuildService {
 
     /** The files written by {@link #decompile} and the warnings to show. */
     public record DecompileOutcome(List<Path> files, List<String> warnings) {
-    }
-
-    public static boolean isSourceFile(Path path) {
-        return path.getFileName().toString().endsWith(SOURCE_EXTENSION) && Files.isRegularFile(path);
     }
 
     public static String baseName(Path source) {
