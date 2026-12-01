@@ -1,5 +1,6 @@
 package com.blackholecodes.macroscript.mapping;
 
+import com.blackholecodes.macroscript.Log;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -35,7 +36,8 @@ public final class MappingLoader {
             synchronized (MappingLoader.class) {
                 mapping = defaultMapping;
                 if (mapping == null) {
-                    try (InputStream in = MappingLoader.class.getResourceAsStream(DEFAULT_RESOURCE)) {
+                    try (Log.Step step = Log.step("Loading the command mapping");
+                         InputStream in = MappingLoader.class.getResourceAsStream(DEFAULT_RESOURCE)) {
                         if (in == null) {
                             throw new IllegalStateException("Mapping file not found on class path: " + DEFAULT_RESOURCE);
                         }

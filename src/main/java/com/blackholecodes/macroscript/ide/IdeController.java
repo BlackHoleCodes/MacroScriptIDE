@@ -1,5 +1,6 @@
 package com.blackholecodes.macroscript.ide;
 
+import com.blackholecodes.macroscript.Log;
 import com.blackholecodes.macroscript.build.BuildResult;
 import com.blackholecodes.macroscript.build.BuildService;
 import com.blackholecodes.macroscript.compiler.CompileResult;
@@ -42,6 +43,7 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     private static final int MAX_FONT_SIZE = 40;
 
     private final IdeSettings settings;
+    private final FreezeReporter freezeReporter;
     private final BuildService builds = new BuildService();
     private final Mapping mapping = MappingLoader.loadDefault();
     private final CompletionProvider completions = CompletionSetup.createProvider(mapping);
@@ -56,18 +58,26 @@ final class IdeController implements ProjectView.Listener, EditorServices {
 
     private Project project;
 
-    IdeController(IdeSettings settings) {
+    IdeController(IdeSettings settings, FreezeReporter freezeReporter) {
         this.settings = settings;
+        this.freezeReporter = freezeReporter;
         window.setJMenuBar(new MenuBarBuilder(this).build());
         settings.windowBounds().ifPresent(window::setBounds);
         window.addWindowListener(new WindowAdapter() {
             @Override
+            public void windowOpened(WindowEvent e) {
+                Log.info("The window is open");
+            }
+
+            @Override
             public void windowClosing(WindowEvent e) {
+                Log.info("Close requested");
                 exit();
             }
 
             @Override
             public void windowActivated(WindowEvent e) {
+                Log.info("The window got focus");
                 projectView.refresh();
             }
         });
@@ -76,8 +86,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
 
     void start(Optional<Path> projectFolder) {
         window.showEditors(false);
-        window.setVisible(true);
-        projectFolder.ifPresent(this::openProject);
+        try (Log.Step step = Log.step("Showing the window")) {
+            window.setVisible(true);
+        }
+        projectFolder.ifPresentOrElse(this::openProject, () -> Log.info("No project to reopen"));
     }
 
     // ----- projects ----------------------------------------------------------------------
@@ -108,18 +120,21 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         if (!closeProject()) {
             return;
         }
-        try {
-            project = Project.open(folder);
-        } catch (IOException e) {
-            showError("The project could not be opened", e);
-            return;
-        }
-        settings.addRecentProject(project.root());
-        projectView.setProject(project);
-        window.setTitle(project.name() + " - MacroScript IDE");
-        statusBar.setMessage(project.root().toString());
-        for (Path file : project.openFiles()) {
-            openFile(file);
+        try (Log.Step step = Log.step("Opening project " + folder)) {
+            try {
+                project = Project.open(folder);
+            } catch (IOException e) {
+                Log.info("The project could not be opened: " + e);
+                showError("The project could not be opened", e);
+                return;
+            }
+            settings.addRecentProject(project.root());
+            projectView.setProject(project);
+            window.setTitle(project.name() + " - MacroScript IDE");
+            statusBar.setMessage(project.root().toString());
+            for (Path file : project.openFiles()) {
+                openFile(file);
+            }
         }
     }
 
@@ -128,6 +143,7 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         if (project == null) {
             return tabs.closeAll();
         }
+        Log.info("Closing project " + project.root());
         project.setOpenFiles(tabs.openFiles());
         try {
             project.save();
@@ -152,9 +168,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
 
     @Override
     public void openFile(Path file) {
-        try {
+        try (Log.Step step = Log.step("Opening " + file)) {
             tabs.open(file);
         } catch (IOException e) {
+            Log.info("The file could not be opened: " + e);
             showError("The file could not be opened", e);
         }
     }
@@ -274,10 +291,11 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         if (tab.file() == null) {
             return saveAs(tab);
         }
-        try {
+        try (Log.Step step = Log.step("Saving " + tab.file())) {
             tab.save();
             return true;
         } catch (IOException e) {
+            Log.info("The file could not be saved: " + e);
             showError("The file could not be saved", e);
             return false;
         }
@@ -332,11 +350,19 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     }
 
     void exit() {
+        Log.info("Exiting");
         if (!closeProject()) {
+            Log.info("Exit cancelled: a file with changes was kept open");
             return;
         }
-        settings.setWindowBounds(window.getBounds());
-        window.dispose();
+        freezeReporter.watchShutdown();
+        try (Log.Step step = Log.step("Saving the window size")) {
+            settings.setWindowBounds(window.getBounds());
+        }
+        try (Log.Step step = Log.step("Closing the window")) {
+            window.dispose();
+        }
+        Log.info("Stopping Java");
         System.exit(0);
     }
 
@@ -382,7 +408,9 @@ final class IdeController implements ProjectView.Listener, EditorServices {
             protected List<BuildResult> doInBackground() throws IOException {
                 List<BuildResult> results = new ArrayList<>();
                 for (Path file : files) {
-                    results.add(builds.build(file, root, outputFolder, path -> Optional.empty()));
+                    try (Log.Step step = Log.step("Compiling " + file)) {
+                        results.add(builds.build(file, root, outputFolder, path -> Optional.empty()));
+                    }
                 }
                 return results;
             }
@@ -449,7 +477,7 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     @Override
     public void decompile(Path exportFile) {
         Path target = project != null ? projectView.selectedFolder().orElse(project.root()) : exportFile.getParent();
-        try {
+        try (Log.Step step = Log.step("Decompiling " + exportFile + " into " + target)) {
             BuildService.DecompileOutcome outcome = builds.decompile(exportFile, target);
             buildOutput.clear();
             window.showBuildOutput();
@@ -489,10 +517,12 @@ final class IdeController implements ProjectView.Listener, EditorServices {
 
     void toggleTheme() {
         boolean dark = !settings.darkTheme();
-        settings.setDarkTheme(dark);
-        Themes.apply(dark);
-        Themes.updateOpenWindows();
-        tabs.applyTheme(theme());
+        try (Log.Step step = Log.step("Switching to the " + (dark ? "dark" : "light") + " theme")) {
+            settings.setDarkTheme(dark);
+            Themes.apply(dark);
+            Themes.updateOpenWindows();
+            tabs.applyTheme(theme());
+        }
     }
 
     void changeFontSize(int delta) {
