@@ -42,6 +42,7 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     private static final int MAX_FONT_SIZE = 40;
 
     private final IdeSettings settings;
+    private final FreezeReporter freezeReporter;
     private final BuildService builds = new BuildService();
     private final Mapping mapping = MappingLoader.loadDefault();
     private final CompletionProvider completions = CompletionSetup.createProvider(mapping);
@@ -56,8 +57,9 @@ final class IdeController implements ProjectView.Listener, EditorServices {
 
     private Project project;
 
-    IdeController(IdeSettings settings) {
+    IdeController(IdeSettings settings, FreezeReporter freezeReporter) {
         this.settings = settings;
+        this.freezeReporter = freezeReporter;
         window.setJMenuBar(new MenuBarBuilder(this).build());
         settings.windowBounds().ifPresent(window::setBounds);
         window.addWindowListener(new WindowAdapter() {
@@ -335,6 +337,7 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         if (!closeProject()) {
             return;
         }
+        freezeReporter.watchShutdown();
         settings.setWindowBounds(window.getBounds());
         window.dispose();
         System.exit(0);
