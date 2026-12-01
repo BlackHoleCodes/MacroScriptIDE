@@ -1,5 +1,7 @@
 package com.blackholecodes.macroscript.ide;
 
+import com.blackholecodes.macroscript.Log;
+
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -26,7 +28,9 @@ final class BuildOutputPanel extends JPanel {
         text.setText("");
     }
 
+    /** Adds a line. It also goes to the log, so builds can be followed from a terminal. */
     void println(String line) {
+        Log.info("Build panel: " + line);
         text.append(LocalTime.now().format(TIME) + "  " + line + "\n");
         text.setCaretPosition(text.getDocument().getLength());
     }

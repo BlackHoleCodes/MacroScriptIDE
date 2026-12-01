@@ -1,5 +1,6 @@
 package com.blackholecodes.macroscript.ide.editor;
 
+import com.blackholecodes.macroscript.Log;
 import com.blackholecodes.macroscript.compiler.CompileResult;
 import com.blackholecodes.macroscript.diagnostics.Diagnostic;
 import org.fife.ui.rsyntaxtextarea.RSyntaxDocument;
@@ -77,6 +78,9 @@ public final class DiagnosticsParser extends AbstractParser {
             result.addNotice(notice);
         }
         result.setParseTime(System.currentTimeMillis() - start);
+        long errors = diagnostics.stream().filter(Diagnostic::isError).count();
+        Log.info("Checked " + (file == null ? "an unsaved file" : file.getFileName()) + " in " + result.getParseTime()
+                + " ms: " + errors + " errors, " + (diagnostics.size() - errors) + " warnings");
         result.setParsedLines(0, root.getElementCount() - 1);
         List<Diagnostic> forListener = diagnostics;
         SwingUtilities.invokeLater(() -> listener.accept(forListener));

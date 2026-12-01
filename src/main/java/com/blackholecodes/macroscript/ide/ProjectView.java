@@ -1,5 +1,7 @@
 package com.blackholecodes.macroscript.ide;
 
+import com.blackholecodes.macroscript.Log;
+
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
@@ -216,7 +218,9 @@ final class ProjectView extends JPanel {
             }
             loaded = true;
             removeAllChildren();
-            for (Path child : listFolder(path)) {
+            List<Path> entries = listFolder(path);
+            Log.info("Read folder " + path + ": " + entries.size() + " entries");
+            for (Path child : entries) {
                 add(new FileNode(child, Files.isDirectory(child)));
             }
         }

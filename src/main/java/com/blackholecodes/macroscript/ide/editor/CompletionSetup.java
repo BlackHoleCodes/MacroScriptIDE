@@ -1,5 +1,6 @@
 package com.blackholecodes.macroscript.ide.editor;
 
+import com.blackholecodes.macroscript.Log;
 import com.blackholecodes.macroscript.mapping.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
 import com.blackholecodes.macroscript.mapping.Mapping;
@@ -45,6 +46,12 @@ public final class CompletionSetup {
 
     /** Builds the completion list once; it can be shared by all editors. */
     public static CompletionProvider createProvider(Mapping mapping) {
+        try (Log.Step step = Log.step("Building the code completion list")) {
+            return buildProvider(mapping);
+        }
+    }
+
+    private static CompletionProvider buildProvider(Mapping mapping) {
         DefaultCompletionProvider provider = new DefaultCompletionProvider() {
             @Override
             protected boolean isValidChar(char ch) {
