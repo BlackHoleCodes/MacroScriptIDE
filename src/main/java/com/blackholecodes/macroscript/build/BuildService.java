@@ -9,7 +9,7 @@ import com.blackholecodes.macroscript.compiler.Compiler;
 import com.blackholecodes.macroscript.decompiler.Decompiler.DecompileResult;
 import com.blackholecodes.macroscript.decompiler.Decompiler.DecompiledFile;
 import com.blackholecodes.macroscript.decompiler.Decompiler;
-import com.blackholecodes.macroscript.parser.SourceParser;
+import com.blackholecodes.macroscript.parser.Parser;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,7 +66,7 @@ public final class BuildService {
     public List<Path> macroFiles(Path projectRoot) throws IOException {
         List<Path> macros = new ArrayList<>();
         for (Path file : SourceFiles.find(projectRoot)) {
-            MacroFile parsed = SourceParser.parse(Files.readString(file)).file();
+            MacroFile parsed = Parser.parse(Files.readString(file)).file();
             if (!parsed.isActionBlock()) {
                 macros.add(file);
             }

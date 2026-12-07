@@ -125,10 +125,6 @@ Errors print as `file:line:column: error: message`. The exit code is 1 when a fi
 ## How the code is organised
 
 ```
-src/main/antlr4/.../MacroScript.g4   The grammar. The only list of keywords.
-src/main/antlr-generated/            The lexer and parser that ANTLR generates from the grammar.
-                                      Committed so IDEs compile without Maven. Change the grammar,
-                                      not these files: every build rewrites them from it.
 src/main/resources/.../macroscript-mapping.json
                                       The command table: all 419 triggers, constraints and actions.
 
@@ -138,8 +134,8 @@ Main.java, Log.java          Start the IDE or the command line; the terminal log
 mapping/   Mapping.java      Loads macroscript-mapping.json; system values.
            CommandSpec.java  One trigger, constraint or action.
            ParamSpec.java    One parameter: its kind, constants, unit, range.
-parser/    SourceParser.java Parses text; reports syntax errors.
-           AstBuilder.java   Turns ANTLR's parse tree into the syntax tree; reads strings.
+parser/    Lexer.java        Splits text into tokens. Holds the only list of keywords.
+           Parser.java       Reads the tokens and builds the syntax tree; syntax errors.
 ast/       MacroFile.java    A parsed file: annotations, declarations, trigger statements...
            Expr.java         Expressions, operators, string parts.
            Stmt.java         Statements of the actions block.
@@ -183,8 +179,8 @@ each file lists them.
 
 ### The compiler, step by step
 
-1. `SourceParser` parses the text. `AstBuilder` turns the ANTLR tree into the records in
-   `ast`; its `StringLiteralReader` splits strings at their `${...}` parts.
+1. `Lexer` splits the text into tokens and `Parser` builds the records in `ast` from them;
+   its `readString` method splits strings at their `${...}` parts.
 2. `Compiler` creates a `Compilation` (the state of one file) and runs `MacroCompiler`, which
    calls, in order, its `AnnotationCompiler`, `VariableCompiler` and `TriggerCompiler`, then
    `ConditionCompiler` (constraints block), `ActionCompiler` (actions block).
@@ -213,18 +209,16 @@ decompiling and compiling again gives the same macro.
   ScalarKinds.java or CompositeKinds.java, and register it in `ParamKinds`. The program refuses to start if a kind has no handler.
 - **A new helper like `wait(...)`**: add a method to `HelperCalls` (in CommandEmitter.java) and a case to
   `ActionCompiler.compileCall`; add the reverse to `ActionDecompiler`.
-- **A change to the grammar**: edit `MacroScript.g4`, then run `./mvnw generate-sources` (any
-  Maven build does it too) and commit the files it changes in `src/main/antlr-generated/`.
-  `GeneratedParserTest` fails if you forget.
-- **A new keyword**: add it to the grammar as above. The editor colours it automatically (it
-  reads the keywords from the generated lexer). Add it to `reservedWords` in the mapping too;
-  `KeywordsTest` fails if the two lists differ.
+- **A change to the syntax**: change the parse method for that construct in `Parser.java`
+  (each one has the shape of the code it reads in its comment).
+- **A new keyword**: add it to `TokenType` in Lexer.java. The editor colours it
+  automatically. Add it to `reservedWords` in the mapping too; `KeywordsTest` fails if the
+  two lists differ.
 
 ### Tests
 
 `./mvnw test` runs about 490 tests:
 
-- `GeneratedParserTest` checks that the committed parser matches the grammar.
 - `AllCommandsTest` calls every command of the mapping with sample values, compiles it,
   decompiles it and compiles it again, and checks the JSON is the same.
 - `LanguageFeaturesTest` and `ReferenceExamplesTest` check the rows and examples of the

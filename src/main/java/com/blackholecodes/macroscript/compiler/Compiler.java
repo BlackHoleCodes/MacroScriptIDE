@@ -7,8 +7,8 @@ import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
 import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.parser.SourceParser.ParseResult;
-import com.blackholecodes.macroscript.parser.SourceParser;
+import com.blackholecodes.macroscript.parser.Parser.ParseResult;
+import com.blackholecodes.macroscript.parser.Parser;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -64,7 +64,7 @@ public final class Compiler {
      */
     public CompileResult compile(SourceUnit unit, ActionBlockResolver resolver) {
         Diagnostics diagnostics = new Diagnostics();
-        ParseResult parsed = SourceParser.parse(unit.text());
+        ParseResult parsed = Parser.parse(unit.text());
         diagnostics.addAll(parsed.diagnostics());
 
         GuidAllocator guids = new GuidAllocator();
@@ -208,7 +208,7 @@ public final class Compiler {
         private record Header(boolean actionBlock, String name, long modified, long size) {
 
             static Header of(SourceUnit unit, long modified, long size) {
-                MacroFile parsed = SourceParser.parse(unit.text()).file();
+                MacroFile parsed = Parser.parse(unit.text()).file();
                 return new Header(parsed.isActionBlock(), parsed.declaredName().orElse(unit.baseName()), modified, size);
             }
 

@@ -12,8 +12,8 @@ import com.blackholecodes.macroscript.diagnostics.Diagnostics.SourceRange;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
 import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.parser.SourceParser.ParseResult;
-import com.blackholecodes.macroscript.parser.SourceParser;
+import com.blackholecodes.macroscript.parser.Parser.ParseResult;
+import com.blackholecodes.macroscript.parser.Parser;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -241,7 +241,7 @@ public final class ActionBlockLinker {
 
     private LinkedBlock compileBlock(String name, SourceUnit source) {
         Diagnostics diagnostics = new Diagnostics();
-        ParseResult parsed = SourceParser.parse(source.text());
+        ParseResult parsed = Parser.parse(source.text());
         diagnostics.addAll(parsed.diagnostics());
         Compilation compilation = new Compilation(mapping, diagnostics, this, guids);
         long guid = guids.next();

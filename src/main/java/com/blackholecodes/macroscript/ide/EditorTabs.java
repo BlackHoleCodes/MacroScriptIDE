@@ -4,13 +4,13 @@ import com.blackholecodes.macroscript.Log;
 import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
 import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.EditorTheme;
-import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.Keywords;
 import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.MacroScriptLanguage;
 import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
 import com.blackholecodes.macroscript.mapping.Mapping.SystemValue;
 import com.blackholecodes.macroscript.mapping.Mapping;
 import com.blackholecodes.macroscript.mapping.ParamSpec;
+import com.blackholecodes.macroscript.parser.Lexer;
 import com.formdev.flatlaf.FlatClientProperties;
 import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.autocomplete.BasicCompletion;
@@ -446,7 +446,7 @@ final class EditorTabs extends JTabbedPane {
                     return Character.isLetterOrDigit(ch) || ch == '_' || ch == '.' || ch == '@';
                 }
             };
-            for (String keyword : Keywords.all()) {
+            for (String keyword : Lexer.keywords()) {
                 provider.addCompletion(new BasicCompletion(provider, keyword, "keyword"));
             }
             for (String annotation : FILE_ANNOTATIONS) {
