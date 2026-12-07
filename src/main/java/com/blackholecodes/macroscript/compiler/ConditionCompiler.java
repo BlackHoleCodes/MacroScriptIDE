@@ -19,12 +19,21 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Compiles conditions to constraint items. Conditions are used in the constraints block,
- * in if, else if, while and do-while, and after {@code when}.
+ * Compiles conditions to MacroDroid constraint items. Conditions appear in the constraints
+ * block, in if, else if, while and do-while, and after {@code when}.
+ *
+ * <p>Where it fits: syntax tree → compiler → <b>ConditionCompiler</b> for each condition → JSON.
+ *
+ * <p>For example, with {@code int count;} declared, {@code count > 5} becomes
+ * <pre>
+ * {"m_classType": "MacroDroidVariableConstraint", "m_variable": {...count...},
+ *  "m_intValue": 5, "m_intGreaterThan": true}
+ * </pre>
+ * and a call such as {@code batteryLevel(...)} is compiled like any command from the mapping.
  *
  * <p>The top level of a condition becomes a flat list: {@code a && b} is a list with AND,
- * {@code a || b} is a list with OR (m_isOrCondition). Deeper logic becomes LogicConstraint
- * items.
+ * {@code a || b} is a list with OR ({@code m_isOrCondition}). Deeper logic, such as
+ * {@code a && (b || c)}, becomes LogicConstraint items with child constraints.
  */
 public final class ConditionCompiler {
 

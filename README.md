@@ -201,6 +201,178 @@ The decompiler mirrors this: `MacroDecompiler` (in Decompiler.java) writes the b
 and `ActionDecompiler` (with its `AssignmentDecompiler`) undo the syntax. Anything it cannot write exactly becomes `raw(...)`, so
 decompiling and compiling again gives the same macro.
 
+### Walkthrough: one macro from text to JSON
+
+This follows one small macro through every step. The output shown is what the compiler really
+writes (shortened with `...` where marked). Run it yourself with
+`java -jar target/macroscript-ide-1.0.0.jar compile "Night Mode.ms"`.
+
+```
+@name("Night Mode")
+@description("Turns WiFi off when the battery is low")
+variables { int count = 0; }
+triggers { shakeDevice(); }
+actions {
+    if (sys.battery_int < 20) { setWifi(TURN_OFF); }
+    count += 1;
+    vibrate(SHORT_BUZZ);
+}
+```
+
+**Step 1: the lexer makes tokens** (`parser/Lexer.java`). A token is one "word" of the
+language with its type. The lexer reads the text one character at a time and does not care
+what the words mean, only what kind of word each one is. The first lines become:
+
+```
+ANNOTATION @name   LPAREN (   STRING_LITERAL "Night Mode"   RPAREN )
+ANNOTATION @description   LPAREN (   STRING_LITERAL "Turns WiFi off..."   RPAREN )
+VARIABLES variables   LBRACE {   INT int   IDENT count   ASSIGN =   INT_LITERAL 0   SEMI ;   RBRACE }
+```
+
+`variables` and `int` are keywords, so they get their own token types; `count` is a name
+(`IDENT`). Spaces and comments become tokens too (the editor colours them), but the parser
+skips them.
+
+**Step 2: the parser builds the syntax tree** (`parser/Parser.java`). The parser checks the
+tokens are in an allowed order (`variables` must be followed by `{`, a declaration ends with
+`;`, ...) and builds records from the `ast` package. It is a *recursive descent* parser: one
+method per construct (`parseIfStatement`, `parseCall`, `parseExpression`, ...), each of which calls the
+methods for the parts inside it. For the macro above the tree is, roughly:
+
+```
+MacroFile
+ ├─ annotations: Annotation(name, "Night Mode"), Annotation(description, "Turns WiFi...")
+ ├─ variables:   Declaration(type INT, name "count", initializer IntLiteral 0)
+ ├─ triggers:    TriggerStatement(Call shakeDevice, no arguments)
+ ├─ constraints: null (the file has no constraints block)
+ └─ actions:
+     ├─ If(branch: condition Binary(LESS, SysValue battery_int, IntLiteral 20)
+     │            body: CallStatement(Call setWifi, argument Name TURN_OFF))
+     ├─ Assignment(target "count", op ADD, value IntLiteral 1)
+     └─ CallStatement(Call vibrate, argument Name SHORT_BUZZ)
+```
+
+If a token is out of place (for example a missing `)`), the parser reports
+"Expected ')' but found ...", skips to the end of that statement and carries on, so one run
+finds every syntax error.
+
+**Step 3: the compiler turns the tree into MacroDroid items** (`compiler` package).
+`MacroCompiler` handles each block in turn:
+
+- The annotations become `"m_name": "Night Mode"` and `"m_description": "..."`.
+- The variables block declares `count` as a local integer variable.
+- `shakeDevice()` is looked up in the mapping file, which says it is the trigger
+  `ShakeDeviceTrigger` with no parameters.
+- In the actions block, `ActionCompiler` turns `if` into an `IfConditionAction`, the actions
+  inside it, and an `EndIfAction`. `ConditionCompiler` turns `sys.battery_int < 20` into a
+  `CompareValueConstraint` inside the `if`. `sys.battery_int` becomes the magic text
+  `{battery_int}` (see `MagicText`).
+- `setWifi(TURN_OFF)` goes to `CommandEmitter`. The mapping says setWifi is `SetWifiAction`
+  and its first parameter is an `enum` stored in `m_state`, with `TURN_OFF` = 1. The handler
+  for the `enum` kind (in `ScalarKinds`) writes `"m_state": 1`.
+- `count += 1` goes to `AssignmentCompiler`, which writes a `SetVariableAction` that adds 1.
+- `vibrate(SHORT_BUZZ)` works like setWifi.
+
+**Step 4: the JSON is written** (`build/BuildService.java`). The result, shortened:
+
+```json
+{
+  "macroExportVersion": ...,
+  "macro": {
+    "m_name": "Night Mode",
+    "m_description": "Turns WiFi off when the battery is low",
+    "m_triggerList": [ { "m_classType": "ShakeDeviceTrigger", "m_SIGUID": 0, ... } ],
+    "m_actionList": [
+      { "m_classType": "IfConditionAction", "m_constraintList": [
+          { "m_classType": "CompareValueConstraint", "type": 1,
+            "value1": "{battery_int}", "value2": "20", "comparisonType": 2, ... } ], ... },
+      { "m_classType": "SetWifiAction", "m_state": 1, ... },
+      { "m_classType": "EndIfAction", ... },
+      { "m_classType": "SetVariableAction",
+        "m_variable": { "m_name": "count", "m_type": 1, "isLocalVar": true },
+        "m_intValueIncrement": true, ... },
+      { "m_classType": "VibrateAction", "m_vibratePattern": 1, ... }
+    ],
+    "m_constraintList": [],
+    "localVariables": [ ... count ... ],
+    ...
+  },
+  ...
+}
+```
+
+Note that MacroDroid has no nesting: the `if` is three items in a flat list, an
+`IfConditionAction`, the actions inside, and an `EndIfAction`. MacroDroid works out the
+nesting from the order.
+
+**And back.** The decompiler reads this JSON and walks the same path backwards: it finds
+`SetWifiAction` in the mapping, reads `m_state` 1 as `TURN_OFF`, and writes
+`setWifi(TURN_OFF);`. `IfConditionAction` ... `EndIfAction` becomes `if (...) { ... }` again.
+
+### Glossary
+
+- **Token**: one "word" of the source text with its type, for example the keyword `if`, the
+  name `count`, the number `20` or the symbol `{`. Made by the lexer. See `Lexer.Token`.
+- **Lexer** (or tokenizer): the code that splits text into tokens (`parser/Lexer.java`).
+- **Parser**: the code that checks the tokens are in a valid order and builds the syntax
+  tree (`parser/Parser.java`).
+- **Syntax tree / AST** (abstract syntax tree): the program as a tree of Java records, one per
+  construct: a `Stmt.If` holds its condition (an `Expr`) and its body (a list of `Stmt`). It is
+  "abstract" because it leaves out details that no longer matter, like spaces, `;` and
+  brackets. See the `ast` package.
+- **Compiler / decompiler**: the compiler turns the syntax tree into MacroDroid JSON; the
+  decompiler turns MacroDroid JSON back into MacroScript text.
+- **Diagnostic**: an error or warning with its place in the source (file, line, column).
+  The editor underlines them and the Problems window lists them.
+- **Mapping file**: `src/main/resources/.../macroscript-mapping.json`. The table of all
+  MacroDroid triggers, constraints and actions: for each, the MacroScript name
+  (`setWifi`), the MacroDroid class (`SetWifiAction`), and its parameters with their JSON
+  field, kind and allowed constants. Loaded by `mapping/Mapping.java`. Most "is this command
+  supported?" questions are answered by this file, not by Java code.
+- **MacroDroid item**: one trigger, constraint or action in a MacroDroid export: a JSON object.
+- **`m_classType`**: the field that says which kind of item a JSON object is, for example
+  `"SetWifiAction"`. MacroDroid uses it to know which Java class to load the item into.
+- **SIGUID**: `m_SIGUID`, an id field every MacroDroid item has. The compiler writes 0 for
+  most items. Only a trigger with a label (`timer(...) as morning;`) gets a real id, so
+  that a `triggeredBy(morning)` condition can refer to it.
+- **Trigger**: what starts a macro (shaking the phone, a time of day, ...).
+- **Constraint**: a condition that must be true for the macro to run, for example "battery
+  below 20%". The same JSON items are used for `if` conditions, inside the `if` action.
+- **Action**: something the macro does (turn WiFi off, vibrate, set a variable, ...).
+- **Magic text**: MacroDroid's way of putting values into text: `{lv=name}` is the local
+  variable `name`, `{battery_int}` is the battery level. MacroScript writes `${name}` and
+  `sys.battery_int` instead; `MagicText` translates one way and `MagicTextReader` the other.
+- **Action block**: MacroDroid's reusable piece of actions with inputs and outputs, like a
+  function. In MacroScript it is a file with `@block`; `callBlock(...)` calls one. See
+  `ActionBlockLinker`.
+- **Parameter kind**: what sort of value a parameter takes (`bool`, `int`, `enum`, `duration`,
+  `variable`, `apps`, ...). Each parameter in the mapping file has one.
+- **Kind handler**: the Java class that knows how to write one parameter kind to JSON and
+  read it back (for example the `enum` handler turns `TURN_OFF` into `1`). They are in
+  `kinds/ScalarKinds.java` and `kinds/CompositeKinds.java`, and `ParamKinds` finds the right
+  one for a kind. This is the *Strategy* design pattern: one interface, one small class per
+  case, chosen at run time.
+- **Context object**: `Compilation` (and `Decompilation`) holds everything one compilation
+  needs to share (the variables, the diagnostics, the item ids) so it can be passed as one
+  argument instead of many.
+
+### Java features you will meet
+
+The code avoids newer or more advanced Java where a plain version is as clear, but a few
+features remain:
+
+- **Records** (`record Token(TokenType type, String text, ...)`): a class that only holds
+  values. Java writes the constructor, the getters (`token.type()`), `equals` and `toString`.
+- **Lambdas and method references** (`() -> save()`, `ide::save`): a small function written
+  in place. They are used where Swing asks "what should happen when this is clicked?". `ide::save`
+  means "call `ide.save()`".
+- **`Optional<T>`**: a return value that may be empty, used instead of returning `null` by
+  a few lookup methods such as `Mapping.command(category, name)`. Check it with `isPresent()` / `isEmpty()`
+  and read it with `get()`.
+- **Interfaces with `instanceof` checks**: `Expr` and `Stmt` are interfaces implemented by
+  records. Code that handles them checks the type with `if (expr instanceof Expr.Call call)`,
+  which also gives the variable `call` of the right type.
+
 ### Changing things
 
 - **A command is missing or wrong**: edit `macroscript-mapping.json`. The compiler, the

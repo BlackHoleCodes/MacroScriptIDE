@@ -17,9 +17,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Compiles assignments to SetVariableAction. The fields that are written depend on the
- * type of the variable and the form of the value, as listed in the language reference
- * under "Assignment".
+ * Compiles assignments, such as {@code count += 1;}, to MacroDroid's SetVariableAction.
+ *
+ * <p>Where it fits: syntax tree → compiler → ActionCompiler → <b>AssignmentCompiler</b> → JSON.
+ *
+ * <p>The fields that are written depend on the type of the variable and the form of the value
+ * (the language reference lists them under "Assignment"). For example, for {@code int count}:
+ * <pre>
+ * count = 5;          "m_newIntValue": 5
+ * count++;            "m_intValueIncrement": true
+ * count = count * 2;  "m_intExpression": true, "m_expression": "{lv=count}*2"
+ * </pre>
  */
 public final class AssignmentCompiler {
 

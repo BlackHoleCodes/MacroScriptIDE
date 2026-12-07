@@ -22,6 +22,10 @@ import java.util.function.Consumer;
 /**
  * Builds the menu bar. Each item calls one method of {@link IdeController}. The shortcuts
  * follow IntelliJ IDEA where it has one; Ctrl is Cmd on macOS.
+ *
+ * <p>The menu code uses method references such as {@code ide::save}. That is Java's short way
+ * of writing "a function that calls {@code ide.save()}", which is the action the menu item runs
+ * when it is clicked.
  */
 final class MenuBarBuilder {
 

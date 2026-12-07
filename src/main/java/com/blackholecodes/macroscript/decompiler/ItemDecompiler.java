@@ -25,8 +25,13 @@ import java.util.Set;
 
 /**
  * Writes one trigger, constraint or action item as a MacroScript call, using the mapping to
- * turn fields back into arguments. An item that the mapping cannot describe exactly is
- * written as {@code raw("ClassType", {...})}, so nothing is lost.
+ * turn fields back into arguments.
+ *
+ * <p>Where it fits: JSON → decompiler → <b>ItemDecompiler</b> for each item → .ms text.
+ *
+ * <p>For example {@code {"m_classType": "VibrateAction", "m_vibratePattern": 1}} becomes
+ * {@code vibrate(SHORT_BUZZ)}. An item that the mapping cannot describe exactly is written as
+ * {@code raw("ClassType", {...})}, so nothing is lost.
  *
  * <p>Also in this file: {@link ActionBlockCalls}.
  */

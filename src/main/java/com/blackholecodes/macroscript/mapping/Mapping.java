@@ -23,8 +23,14 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The lookup table that the compiler, the decompiler and the editor share. It holds every
- * command from {@code macroscript-mapping.json} plus the language data the file defines.
+ * The command table: every trigger, constraint and action that MacroScript can use, read from
+ * {@code macroscript-mapping.json}. The compiler, the decompiler and the editor's completion all
+ * look commands up here, so adding a command to the JSON file is enough to support it.
+ *
+ * <p>For example {@code mapping.command(CommandCategory.ACTION, "setWifi")} gives the
+ * {@link CommandSpec} of the setWifi action (inside an {@code Optional}, which is empty for an
+ * unknown name): its MacroDroid class type ({@code SetWifiAction})
+ * and its parameters.
  *
  * <p>Use {@link MappingLoader#loadDefault()} to get the copy that ships with the program.
  *

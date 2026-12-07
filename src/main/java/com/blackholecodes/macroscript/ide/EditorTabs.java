@@ -52,7 +52,14 @@ import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 /**
- * The editor tabs. Each open file has one tab; a tab can be closed with its close button.
+ * The editor tabs. Each open file has one tab with an RSyntaxTextArea editor; a tab can be
+ * closed with its close button.
+ *
+ * <p>While you type, each editor compiles its text in the background (see
+ * {@link DiagnosticsParser}) and underlines the errors and warnings, the same ones that a build
+ * would report. Ctrl+Space offers commands, keywords and annotations (see
+ * {@link CompletionSetup}); the keywords come from the
+ * {@link com.blackholecodes.macroscript.parser.Lexer}.
  *
  * <p>Also in this file: {@link EditorTab}, {@link EditorServices}, {@link DiagnosticsParser},
  * {@link CompletionSetup}.

@@ -9,7 +9,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Builds source text line by line with four-space indentation.
+ * Builds MacroScript source text line by line, with four-space indentation. The decompiler
+ * writes all its output through this class.
+ * <pre>
+ * SourceWriter out = new SourceWriter();
+ * out.open("actions {");      // writes the line and indents what follows
+ * out.line("vibrate(SHORT_BUZZ);");
+ * out.close("}");             // un-indents and writes the line
+ * </pre>
  *
  * <p>Also in this file: {@link StringLiterals}, {@link JsonSource}, {@link DictionaryLiterals},
  * {@link MetaLines}.

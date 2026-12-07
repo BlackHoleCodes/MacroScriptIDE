@@ -24,10 +24,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The state of the compilation of one file, and the parts of the compiler that work on it.
+ * Everything the compiler knows while it compiles one file: the mapping, the variables and
+ * trigger labels declared so far, the errors found so far, and the parts of the compiler.
  *
- * <p>The parts get the compilation in their constructor and ask it for each other when
- * they need one. This keeps the parts small and lets each one be read on its own.
+ * <p>Where it fits: created by {@link Compiler} for each file and handed to every part of the
+ * compiler.
+ *
+ * <p><b>Design: a "context object".</b> Instead of passing ten arguments around, each part of
+ * the compiler gets this one object in its constructor and asks it for what it needs. For
+ * example {@code ConditionCompiler} calls {@code compilation.magicText()} to write a variable
+ * reference and {@code compilation.error(range, message)} to report a problem. So each part
+ * stays small, and you can read one part without reading the others.
  *
  * <p>Also in this file: {@link Scope}, {@link VariableSymbol}, {@link LoopScope},
  * {@link TriggerLabel}, {@link GuidAllocator}, {@link Reference}.

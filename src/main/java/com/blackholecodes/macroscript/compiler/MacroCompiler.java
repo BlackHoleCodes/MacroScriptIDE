@@ -26,7 +26,15 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Compiles one parsed file to a MacroDroid macro object (the part inside the export wrapper).
+ * Compiles one parsed file, block by block, to a MacroDroid macro object (the part inside the
+ * export wrapper that {@link Compiler} adds).
+ *
+ * <p>Where it fits: syntax tree → <b>MacroCompiler</b> (→ the other compiler parts) → JSON.
+ *
+ * <p>For example the file annotations {@code @name("Night Mode")} and
+ * {@code @description("...")} become {@code "m_name": "Night Mode"} and
+ * {@code "m_description": "..."}; the variables block becomes {@code localVariables}; the
+ * triggers block becomes {@code m_triggerList}, and so on.
  *
  * <p>Also in this file: {@link AnnotationCompiler}, {@link MacroSettings},
  * {@link VariableCompiler}, {@link TriggerCompiler}.

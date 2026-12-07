@@ -43,8 +43,14 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
- * What the IDE does: projects, files, building and decompiling. The window parts call this
- * class, and the menus are built from its methods by {@link MenuBarBuilder}.
+ * What the IDE does: projects, files, building and decompiling. The window parts only show
+ * things; when the user clicks a menu item or a tree node, they call a method here.
+ *
+ * <p>For example <b>Build &gt; Build Current File</b> calls {@code buildCurrentFile()}, which
+ * saves the file, asks {@link com.blackholecodes.macroscript.build.BuildService} to compile it,
+ * and shows the result in the Build tool window and the errors in the Problems tool window.
+ *
+ * <p>The menus are built from this class's methods by {@link MenuBarBuilder}.
  */
 final class IdeController implements ProjectView.Listener, EditorServices {
 

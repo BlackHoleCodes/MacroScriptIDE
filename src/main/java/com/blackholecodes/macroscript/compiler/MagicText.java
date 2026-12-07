@@ -17,10 +17,20 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Writes MacroDroid magic text: the {@code {lv=name}} and {@code {battery}} codes that
- * MacroDroid fills in when the macro runs.
+ * Writes MacroDroid "magic text": the codes in braces that MacroDroid replaces with a value
+ * when the macro runs.
  *
- * <p>Every method reports its own errors and returns empty after an error.
+ * <p>Where it fits: compiler → <b>MagicText</b> whenever text or a variable reference is
+ * written → JSON.
+ *
+ * <p>For example, with a local variable {@code name} and a global {@code total}:
+ * <pre>
+ * "Hi ${name}!"       becomes   "Hi {lv=name}!"     (lv = local variable)
+ * "${total}"          becomes   "{v=total}"         (v = global variable)
+ * sys.battery         becomes   "{battery}"         (a system value from the mapping)
+ * count * 2 + 1       becomes   "{lv=count}*2+1"    (arithmetic, for m_expression fields)
+ * </pre>
+ * Every method reports its own errors and returns {@code Optional.empty()} after an error.
  *
  * <p>Also in this file: {@link ReferenceResolver}.
  */

@@ -6,7 +6,23 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * An expression in MacroScript code.
+ * An expression in MacroScript code: a value, a name, a call or a calculation. The records in
+ * this file are the nodes of the syntax tree that the {@link com.blackholecodes.macroscript.parser.Parser}
+ * builds and the compiler reads.
+ *
+ * <p>Where it fits: .ms text → Lexer → Parser → <b>syntax tree</b> → compiler → JSON.
+ *
+ * <p>For example {@code count + 1 > 5} becomes
+ * <pre>
+ * Binary(GREATER,
+ *        Binary(ADD, Name("count"), IntLiteral(1)),
+ *        IntLiteral(5))
+ * </pre>
+ * Each record is one kind of expression. Code that handles expressions checks which kind it
+ * has with {@code instanceof}: {@code if (expr instanceof Expr.Name name) { ... name.name() ... }}.
+ *
+ * <p>Every node has a {@link #range()}: where it is in the source file, so error messages can
+ * point at it.
  *
  * <p>Also in this file: {@link StringPart}, {@link Operator}.
  */

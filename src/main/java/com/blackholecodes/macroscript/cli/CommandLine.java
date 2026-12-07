@@ -13,12 +13,15 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The command line interface:
- *
+ * The command line interface: compiling and decompiling without opening a window.
  * <pre>
  * compile &lt;file.ms | folder&gt;... [-o &lt;output folder&gt;]
  * decompile &lt;export.json&gt; [-o &lt;folder&gt;]
  * </pre>
+ * For example {@code java -jar macroscript-ide.jar compile examples} compiles every macro in
+ * the examples folder and prints errors as {@code file.ms:line:column: error: message}. The
+ * work itself is done by {@link com.blackholecodes.macroscript.build.BuildService}, the same
+ * class the IDE's Build menu uses.
  */
 public final class CommandLine {
 

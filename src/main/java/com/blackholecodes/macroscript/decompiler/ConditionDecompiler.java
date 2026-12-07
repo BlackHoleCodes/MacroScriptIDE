@@ -11,9 +11,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Writes constraint items as MacroScript conditions: variable comparisons, sys value
- * comparisons, {@code triggeredBy(...)}, {@code &&}, {@code ||}, {@code !} and constraint calls.
- * This is the reverse of the compiler's ConditionCompiler.
+ * Writes constraint items as MacroScript conditions: the reverse of the compiler's
+ * ConditionCompiler.
+ *
+ * <p>Where it fits: JSON → decompiler → <b>ConditionDecompiler</b> for each constraint → .ms text.
+ *
+ * <p>For example a MacroDroidVariableConstraint on the int {@code count} with
+ * {@code "m_intValue": 5, "m_intGreaterThan": true} becomes {@code count > 5}; a LogicConstraint
+ * with the OR option becomes {@code a || b}.
  */
 final class ConditionDecompiler {
 

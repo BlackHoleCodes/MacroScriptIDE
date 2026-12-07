@@ -20,12 +20,15 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Writes MacroDroid's flat action list as structured MacroScript statements. The open and
- * close marker actions (IfConditionAction ... EndIfAction, LoopAction ... EndLoopAction)
- * become braces again.
+ * Writes MacroDroid's flat action list as structured MacroScript statements: the reverse of
+ * the compiler's ActionCompiler.
  *
- * <p>When the markers do not pair up, or a marker has a form MacroScript cannot write, every
- * action is written as {@code raw(...)} in order. The compiler then gives back the same list.
+ * <p>Where it fits: JSON → decompiler → <b>ActionDecompiler</b> for the action list → .ms text.
+ *
+ * <p>The open and close marker actions become braces again: IfConditionAction, the actions
+ * after it and EndIfAction become {@code if (...) { ... }}. When the markers do not pair up, or
+ * a marker has a form MacroScript cannot write, every action is written as {@code raw(...)} in
+ * order. The compiler then gives back the same list.
  *
  * <p>Also in this file: {@link AssignmentDecompiler}.
  */

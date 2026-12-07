@@ -18,9 +18,22 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Compiles the statements of the actions block to MacroDroid's flat action list. Braces
- * become open and close marker actions: IfConditionAction ... EndIfAction and
- * LoopAction ... EndLoopAction.
+ * Compiles the statements of the actions block to MacroDroid's flat action list.
+ *
+ * <p>Where it fits: syntax tree → compiler → <b>ActionCompiler</b> for the actions block → JSON.
+ *
+ * <p>MacroDroid has no nesting: an if is an IfConditionAction, the actions inside it, and an
+ * EndIfAction. So braces become open and close marker actions. For example
+ * <pre>
+ * if (enabled) {          IfConditionAction (with the condition)
+ *     vibrate(SHORT_BUZZ);    VibrateAction
+ * } else {                ElseAction
+ *     log("off");             LogAction
+ * }                       EndIfAction
+ * </pre>
+ * Loops work the same way, with LoopAction ... EndLoopAction. Assignments go to
+ * {@link AssignmentCompiler}, conditions to {@link ConditionCompiler}, other calls to
+ * {@link CommandEmitter}.
  */
 public final class ActionCompiler {
 

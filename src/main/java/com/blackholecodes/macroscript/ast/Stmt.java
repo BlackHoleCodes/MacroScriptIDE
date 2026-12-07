@@ -8,7 +8,23 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * A statement of the actions block.
+ * A statement of the actions block, as a node of the syntax tree.
+ *
+ * <p>Where it fits: .ms text → Lexer → Parser → <b>syntax tree</b> → compiler → JSON.
+ *
+ * <p>For example
+ * <pre>
+ * if (sys.battery_int &lt; 20) {
+ *     setWifi(TURN_OFF);
+ * }
+ * </pre>
+ * becomes an {@link If} with one {@link Branch}, whose condition is an {@code Expr.Binary} and
+ * whose body is a list with one {@link CallStatement}. The {@link
+ * com.blackholecodes.macroscript.compiler.ActionCompiler} turns statements into MacroDroid
+ * actions.
+ *
+ * <p>Every statement has its {@link MacroFile.ItemMeta} (the {@code @disabled} and
+ * {@code @comment} settings) and its range in the source.
  *
  * <p>Also in this file: {@link AssignOp}.
  */

@@ -46,7 +46,22 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The handler of each parameter kind.
+ * Finds the handler for each kind of command parameter. Every parameter in the mapping file has
+ * a kind (bool, int, enum, duration, app, ...), and each kind has one handler class that knows
+ * how to turn a MacroScript value into JSON and back.
+ *
+ * <p>Where it fits: compiler → CommandEmitter → <b>the handler of each argument's kind</b> → JSON
+ * (and the other way round in the decompiler).
+ *
+ * <p><b>Design: the "Strategy" pattern.</b> Every handler implements the same interface,
+ * {@link ParamKindHandler}, with two methods: {@code compile} and {@code decompile}. The
+ * compiler never needs to know which kind it is dealing with; it asks
+ * {@code ParamKinds.instance().handler(param.kind())} and calls the method. To support a new
+ * kind, write one new handler class and register it in the constructor below.
+ *
+ * <p>For example, a DURATION parameter stored in seconds: the handler of DURATION turns the
+ * MacroScript value {@code 1m30s} into the JSON number {@code 90}, and the decompiler turns
+ * {@code 90} back into {@code 1m30s}.
  *
  * <p>Also in this file: {@link ParamKindHandler}, {@link ArgumentContext}, {@link JsonValues},
  * {@link ValueHelpers}.

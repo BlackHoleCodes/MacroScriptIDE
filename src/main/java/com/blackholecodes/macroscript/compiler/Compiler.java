@@ -28,9 +28,20 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
- * Compiles MacroScript files to MacroDroid export JSON. This is the entry point of the
- * compiler for the IDE and the command line.
+ * The compiler's front door: turns the text of a {@code .ms} file into MacroDroid export JSON.
+ * The IDE and the command line both call {@link #compile}.
  *
+ * <p>Where it fits: .ms text → Lexer → Parser → syntax tree → <b>compiler</b> → JSON.
+ *
+ * <p>What happens inside, in order:
+ * <ol>
+ *   <li>{@link com.blackholecodes.macroscript.parser.Parser#parse} reads the text into a
+ *       syntax tree ({@code MacroFile}).</li>
+ *   <li>A new {@link Compilation} holds the state for this one file.</li>
+ *   <li>{@link MacroCompiler} walks the tree, block by block, and builds the JSON.</li>
+ *   <li>The macro is wrapped the way MacroDroid's own exports are, with the action blocks it
+ *       calls in {@code exportedActionBlocks}.</li>
+ * </ol>
  * <pre>{@code
  * CompileResult result = new Compiler().compile(new SourceUnit(path, text), new DirectoryActionBlockResolver(projectRoot));
  * if (!result.hasErrors()) {

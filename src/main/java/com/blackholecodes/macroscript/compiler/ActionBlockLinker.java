@@ -27,10 +27,14 @@ import java.util.Set;
 
 /**
  * Handles calls of action blocks: {@code callBlock("Name", ...)} and {@code block("Name", ...)}.
+ * An action block is a reusable list of actions, written in its own {@code .ms} file with
+ * {@code @actionBlock}.
+ *
+ * <p>Where it fits: compiler → <b>ActionBlockLinker</b> when a macro calls a block → JSON.
  *
  * <p>The first call of a block finds its {@code .ms} file, compiles it and gives it a
- * placeholder ID. Every block that the macro calls, directly or through other blocks, goes
- * into {@code macro.exportedActionBlocks} once.
+ * placeholder ID. Every block that the macro calls, directly or through other blocks, goes into
+ * {@code macro.exportedActionBlocks} once, so MacroDroid imports them together with the macro.
  */
 public final class ActionBlockLinker {
 

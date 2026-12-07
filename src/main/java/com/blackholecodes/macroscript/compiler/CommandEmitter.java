@@ -27,9 +27,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Compiles a call of a mapped command, for example {@code setWifi(TURN_ON)}, into one
- * MacroDroid item. The mapping file decides the class type, the argument names, which
- * arguments are required and the JSON field of each one.
+ * Compiles a call of a command from the mapping file into one MacroDroid item.
+ *
+ * <p>Where it fits: syntax tree → compiler → <b>CommandEmitter</b> for each command call → JSON.
+ *
+ * <p>For example {@code setWifi(TURN_OFF)}: the mapping says the action {@code setWifi} has the
+ * class type {@code SetWifiAction} and a positional parameter {@code state} of kind ENUM whose
+ * constant {@code TURN_OFF} has the value 1, stored in the field {@code m_state}. So the result is
+ * <pre>
+ * {"m_classType": "SetWifiAction", "m_state": 1, ...the fields every item has...}
+ * </pre>
+ * This class matches the arguments to the parameters, checks required ones, and leaves the
+ * writing of each value to the handler of its parameter kind (see
+ * {@link com.blackholecodes.macroscript.kinds.ParamKinds}).
  *
  * <p>Also in this file: {@link ParamCondition}, {@link HelperCalls}, {@link Suggestions}.
  */

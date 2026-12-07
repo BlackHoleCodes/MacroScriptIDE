@@ -6,7 +6,14 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Collects the errors and warnings of one compilation.
+ * Collects the errors and warnings found while reading or compiling one file. The parser and
+ * every part of the compiler report problems here and carry on, so one run finds all the
+ * problems instead of stopping at the first.
+ *
+ * <p>For example the line {@code setWifi(TURN_ON)} with no semicolon gives one
+ * {@link Diagnostic}: an ERROR with the message "Expected ';' but found '}'." and the
+ * {@link SourceRange} of the {@code }} that came instead. The IDE underlines that range; the
+ * command line prints it as {@code file.ms:5:1: error: ...} (line 5, column 1).
  *
  * <p>Also in this file: {@link Severity}, {@link SourceRange}, {@link Diagnostic}.
  */

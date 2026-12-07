@@ -7,7 +7,20 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * A parsed {@code .ms} file. A block that is not in the file is null.
+ * The syntax tree of a whole {@code .ms} file: its annotations and its four blocks. A block that
+ * is not in the file is null.
+ *
+ * <p>Where it fits: .ms text → Lexer → Parser → <b>syntax tree (this record)</b> → compiler → JSON.
+ *
+ * <p>For example
+ * <pre>
+ * &#64;name("Hello")
+ * triggers { shakeDevice(); }
+ * actions  { vibrate(SHORT_BUZZ); }
+ * </pre>
+ * becomes a MacroFile with one annotation ({@code name}), a triggers block with one
+ * {@link TriggerStatement}, no variables or constraints block (null), and an actions block with
+ * one statement.
  *
  * <p>Also in this file: {@link Annotation}, {@link Block}, {@link Declaration}, {@link Modifier},
  * {@link TriggerStatement}, {@link ConstraintStatement}, {@link ItemMeta}.

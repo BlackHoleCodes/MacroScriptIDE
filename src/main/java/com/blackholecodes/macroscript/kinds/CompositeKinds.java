@@ -25,9 +25,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The handlers of the parameter kinds that hold a structure or refer to something:
- * variables, dict paths, apps, contacts, lists, objects, HTTP parameters, action blocks,
- * nested triggers, conditions and volume levels per stream.
+ * The handlers of the parameter kinds that hold a structure or refer to something: variables,
+ * dict paths, apps, contacts, lists, objects, HTTP parameters, action blocks, nested triggers,
+ * conditions and volume levels per stream. See {@link ParamKinds} for how handlers are used.
+ *
+ * <p>For example the APP handler turns {@code app("com.spotify.music", "Spotify")} into the
+ * package name field plus a companion field with the name to show.
  *
  * <p>Also in this file: {@link VariableKind}, {@link VariableListKind}, {@link DictPathKind},
  * {@link AppKind}, {@link AppListKind}, {@link ContactKind}, {@link ContactListKind},

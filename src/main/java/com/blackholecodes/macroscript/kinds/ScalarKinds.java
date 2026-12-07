@@ -23,8 +23,13 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The handlers of the parameter kinds that hold one plain value: bool, int, decimal,
- * string, text, enum, flags, duration, color and the fixed fields.
+ * The handlers of the parameter kinds that hold one plain value: bool, int, decimal, string,
+ * text, enum, flags, duration, color and the fixed fields. See {@link ParamKinds} for how
+ * handlers are used.
+ *
+ * <p>For example the ENUM handler turns {@code TURN_ON} into the number that the mapping file
+ * gives for that constant, and the FLAGS handler turns {@code [MON, WED]} into an array of
+ * seven booleans, one per day.
  *
  * <p>Also in this file: {@link BoolKind}, {@link IntKind}, {@link DecimalKind},
  * {@link StringKind}, {@link TextKind}, {@link EnumKind}, {@link FlagsKind}, {@link DurationKind},

@@ -21,11 +21,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Turns a MacroDroid macro export back into MacroScript. Each exported action block
- * becomes a file of its own.
+ * The decompiler's front door: turns a MacroDroid export (JSON) back into MacroScript. Each
+ * exported action block becomes a file of its own. This is the compiler run backwards.
  *
- * <p>Items that MacroScript cannot write with normal syntax become {@code raw(...)} calls,
- * so compiling the result gives the same macro.
+ * <p>Where it fits: JSON → <b>decompiler</b> → .ms text.
+ *
+ * <p>For example the item {@code {"m_classType": "SetWifiAction", "m_state": 1}} in the action
+ * list is written as the line {@code setWifi(TURN_OFF);}. Items that MacroScript cannot write
+ * with normal syntax become {@code raw("ClassType", {...})} calls, so compiling the result
+ * always gives the same macro back.
  *
  * <p>Also in this file: {@link DecompileResult}, {@link DecompiledFile}, {@link MacroDecompiler}.
  */

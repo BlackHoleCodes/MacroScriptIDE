@@ -20,8 +20,13 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Compiles {@code .ms} files to JSON files and decompiles exports to {@code .ms} files.
- * The IDE and the command line both use this class, so they behave the same way.
+ * Compiles {@code .ms} files to {@code .json} files on disk, and decompiles exports to
+ * {@code .ms} files. The IDE's Build menu and the command line both use this class, so they
+ * behave the same way.
+ *
+ * <p>Where it fits: around the compiler and decompiler, which work on text in memory; this
+ * class reads and writes the files. For example building {@code examples/WiFi Scheduler.ms}
+ * writes {@code out/WiFi Scheduler.json}.
  *
  * <p>Also in this file: {@link BuildResult}.
  */

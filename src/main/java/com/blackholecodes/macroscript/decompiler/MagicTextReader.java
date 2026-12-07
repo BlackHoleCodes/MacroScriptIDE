@@ -10,9 +10,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Turns MacroDroid magic text back into MacroScript: {@code "Hi {lv=name}"} becomes
- * {@code "Hi ${name}"}. Codes that MacroScript cannot name stay as they are, because the
- * compiler copies text in braces to the output unchanged.
+ * Turns MacroDroid magic text back into MacroScript: the reverse of the compiler's MagicText.
+ *
+ * <p>For example {@code "Hi {lv=name}"} becomes {@code "Hi ${name}"} and
+ * {@code "{lv=count}*2"} becomes {@code count * 2}. Codes that MacroScript cannot name stay as
+ * they are, because the compiler copies text in braces to the output unchanged.
  *
  * <p>Also in this file: {@link ArithmeticReader}.
  */
