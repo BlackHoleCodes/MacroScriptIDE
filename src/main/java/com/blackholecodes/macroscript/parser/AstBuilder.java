@@ -21,6 +21,8 @@ import com.blackholecodes.macroscript.parser.SourceParser.SourceOrigin;
 import org.antlr.v4.runtime.BufferedTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
+import org.antlr.v4.runtime.tree.ErrorNode;
+import org.antlr.v4.runtime.tree.ParseTree;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -130,7 +132,7 @@ final class AstBuilder {
     }
 
     private TriggerStatement buildTrigger(TriggerStatementContext ctx) {
-        if (failed(ctx.call())) {
+        if (failed(ctx)) {
             return null;
         }
         Expr.Call call = buildCall(ctx.call());
@@ -397,7 +399,24 @@ final class AstBuilder {
 
     /** True when ANTLR could not parse the context. A syntax error has then been reported. */
     private static boolean failed(ParserRuleContext ctx) {
-        return ctx == null || ctx.exception != null;
+        return ctx == null || containsSyntaxError(ctx);
+    }
+
+    /**
+     * True when the tree has a syntax error anywhere inside. ANTLR keeps going after an error
+     * and gives back partial trees with missing parts. A statement with an error is left out
+     * of the syntax tree instead of being built from those parts; the error is already reported.
+     */
+    private static boolean containsSyntaxError(ParseTree tree) {
+        if (tree instanceof ErrorNode || (tree instanceof ParserRuleContext rule && rule.exception != null)) {
+            return true;
+        }
+        for (int i = 0; i < tree.getChildCount(); i++) {
+            if (containsSyntaxError(tree.getChild(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Builds each context that parsed and leaves out the ones that did not. */

@@ -46,7 +46,7 @@ public enum VarType {
 
     /** The keyword with "a" or "an" in front, for messages: "an int", "a string". */
     public String withArticle() {
-        return (this == INT ? "an " : "a ") + keyword;
+        return ("aeiou".indexOf(keyword.charAt(0)) >= 0 ? "an " : "a ") + keyword;
     }
 
     public boolean isCollection() {

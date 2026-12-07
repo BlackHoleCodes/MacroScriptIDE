@@ -39,10 +39,6 @@ public final class Log {
         out = stream;
     }
 
-    public static boolean isEnabled() {
-        return out != null;
-    }
-
     /** Logs one line. */
     public static void info(String message) {
         PrintStream stream = out;

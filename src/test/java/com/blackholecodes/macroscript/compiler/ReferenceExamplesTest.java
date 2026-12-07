@@ -173,6 +173,6 @@ class ReferenceExamplesTest {
                 actions { callBlock("B", inputs: {m: 1}, outputs: {s: target}); }
                 """, Map.of("B", block));
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("has no input 'm'")));
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("is a string, but 'target' is a int")));
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("is a string, but 'target' is an int")));
     }
 }

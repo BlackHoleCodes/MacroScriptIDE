@@ -70,7 +70,7 @@ class CompileErrorsTest {
         assertError(actions("int a; int a;", "log(\"x\");"), "declared twice");
         assertError(actions("int a = \"x\";", "log(\"x\");"), "must be a whole number");
         assertError(actions("", "x = 5;"), "'x' is not declared");
-        assertError(actions("int i;", "i = \"text\";"), "is a int, but this value is a string");
+        assertError(actions("int i;", "i = \"text\";"), "is an int, but this value is a string");
     }
 
     @Test
@@ -83,11 +83,23 @@ class CompileErrorsTest {
     }
 
     @Test
+    void numberComparedWithTextVariable() {
+        assertError(actions("int i; string s;", "if (i > s) { log(\"x\"); }"), "'s' is a string, so it cannot be compared with a number");
+    }
+
+    @Test
+    void typesAreNamedWithTheRightArticle() {
+        assertError(actions("array a;", "if (a == 1) { log(\"x\"); }"), "Cannot compare an array");
+        assertError(actions("int i;", "i[\"k\"] = 1;"), "'i' is an int, so it has no entries");
+    }
+
+    @Test
     void loops() {
         assertError(actions("", "break;"), "only be used inside a loop");
         assertError(actions("int i;", "for (k, v : i) { log(\"x\"); }"), "needs a dict or array");
         assertError(actions("dict d; dict e;", "for (k, v : d) { for (k2, v2 : e) { log(\"${v}\"); } }"),
                 "belongs to an outer for loop");
+        assertError(actions("dict d;", "for (k, k : d) { log(\"x\"); }"), "need different names");
     }
 
     @Test

@@ -119,7 +119,7 @@ public final class CommandEmitter {
             if (argument.name() == null) {
                 if (unnamedSeen) {
                     compilation.error(argument.range(), "Only one argument can be written without a name. Write the "
-                            + "others as name: value. " + spec.name() + " takes: " + String.join(", ", spec.argumentNames()) + ".");
+                            + "others as name: value. " + spec.name() + " takes: " + describeArguments(spec) + ".");
                     continue;
                 }
                 unnamedSeen = true;
@@ -211,10 +211,7 @@ public final class CommandEmitter {
     /** The JSON value a parameter has in the item, or its default when it is not written. */
     private static JsonNode currentValue(ParamSpec param, ObjectNode item) {
         JsonNode written = param.hasOutputField() ? JsonPaths.get(item, param.outputPath()) : null;
-        if (written != null) {
-            return written;
-        }
-        return param.defaultValue() == null ? null : param.defaultJson();
+        return written != null ? written : param.defaultJson();
     }
 
     private String unknownCommandMessage(CommandCategory category, String name) {

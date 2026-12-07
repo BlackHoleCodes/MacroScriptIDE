@@ -13,7 +13,6 @@ import java.util.Optional;
  * @param status       how the command can be used
  * @param description  one line of documentation
  * @param syntax       for syntax-only commands, the syntax that produces them, otherwise null
- * @param sugar        a shorter helper that produces the same command, otherwise null
  * @param aliases      other MacroScript names for the command
  * @param paramAliases other argument names, mapped to the JSON field of the real parameter
  * @param params       the parameters, in mapping file order
@@ -29,7 +28,6 @@ public record CommandSpec(
         CommandStatus status,
         String description,
         String syntax,
-        String sugar,
         List<String> aliases,
         Map<String, String> paramAliases,
         List<ParamSpec> params,

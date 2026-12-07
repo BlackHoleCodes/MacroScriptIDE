@@ -219,7 +219,7 @@ public final class ActionCompiler {
             VariableSymbol symbol = source.get().symbol();
             if (!symbol.type().isCollection()) {
                 compilation.error(statement.source().range(), "for (key, value : ...) needs a dict or array, but '"
-                        + symbol.name() + "' is a " + symbol.type().keyword() + ".");
+                        + symbol.name() + "' is " + symbol.type().withArticle() + ".");
             } else {
                 isArray = isArray(symbol, source.get().keys());
                 iterate.put("variableName", symbol.name());
@@ -230,6 +230,10 @@ public final class ActionCompiler {
         }
         checkAlias(statement.keyAlias(), statement);
         checkAlias(statement.valueAlias(), statement);
+        if (statement.keyAlias().equals(statement.valueAlias())) {
+            compilation.error(statement.range(), "The key and the value of a for loop need different names, "
+                    + "for example for (key, value : ...).");
+        }
         out.add(iterate);
 
         compilation.scope().enterLoop(new LoopScope(statement.keyAlias(), statement.valueAlias(), isArray));

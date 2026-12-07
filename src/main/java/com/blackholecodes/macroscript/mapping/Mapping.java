@@ -242,7 +242,6 @@ public final class Mapping {
                     status,
                     node.path("description").asText(""),
                     textOrNull(node, "syntax"),
-                    textOrNull(node, "sugar"),
                     strings(node.path("aliases")),
                     paramAliases,
                     List.copyOf(params),
@@ -279,7 +278,6 @@ public final class Mapping {
                     unit == null ? null : DurationUnit.fromJson(unit),
                     range == null ? null : IntRange.parse(range).orElse(null),
                     node.path("length").asInt(0),
-                    textOrNull(node, "order"),
                     node.path("description").asText(""));
         }
 

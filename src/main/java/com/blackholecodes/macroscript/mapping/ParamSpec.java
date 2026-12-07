@@ -31,7 +31,6 @@ import java.util.regex.Pattern;
  * @param unit           the unit of a duration parameter, or null
  * @param range          the permitted range of an int parameter, or null
  * @param length         the length of a flags array, or 0 when not given
- * @param order          the day order of a day flags parameter, or null
  * @param description    the documentation text
  *
  * <p>Also in this file: {@link ParamKind}, {@link VariableEmit}, {@link DurationUnit},
@@ -57,7 +56,6 @@ public record ParamSpec(
         DurationUnit unit,
         IntRange range,
         int length,
-        String order,
         String description) {
 
     /** The dotted path of the output field. It is the JSON field when no path is given. */

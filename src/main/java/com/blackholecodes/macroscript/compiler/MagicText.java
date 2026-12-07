@@ -198,7 +198,7 @@ public final class MagicText {
         }
         VarType type = reference.get().knownType();
         if (type != null && type != VarType.INT && type != VarType.DECIMAL) {
-            compilation.error(expr.range(), "'" + describe(expr) + "' is a " + type.keyword()
+            compilation.error(expr.range(), "'" + describe(expr) + "' is " + type.withArticle()
                     + ", so it cannot be used in arithmetic.");
             return Optional.empty();
         }

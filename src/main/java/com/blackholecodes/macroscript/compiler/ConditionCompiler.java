@@ -235,7 +235,7 @@ public final class ConditionCompiler {
         }
         VarType type = variable.isEntry() ? (castType != null ? castType : VarType.BOOL) : variable.symbol().type();
         if (type != VarType.BOOL) {
-            compilation.error(expr.range(), "'" + variable.symbol().name() + "' is " + describe(type)
+            compilation.error(expr.range(), "'" + variable.symbol().name() + "' is " + type.withArticle()
                     + ", so it cannot be a condition on its own. Compare it, for example "
                     + variable.symbol().name() + " == 5.");
             return Optional.empty();
@@ -292,7 +292,7 @@ public final class ConditionCompiler {
             case INT, DECIMAL -> numberComparison(op, variable, type, right, whole);
             case STRING -> stringComparison(op, variable, right, whole);
             case DICT, ARRAY -> {
-                compilation.error(whole.range(), "A " + type.keyword() + " cannot be compared. Use .containsKey(k) or "
+                compilation.error(whole.range(), "Cannot compare " + type.withArticle() + ". Use .containsKey(k) or "
                         + ".containsValue(v), or compare one entry.");
                 yield Optional.empty();
             }
@@ -372,6 +372,12 @@ public final class ConditionCompiler {
                 return false;
             }
             if (reference.get() instanceof Reference.Variable other) {
+                VarType otherType = other.knownType();
+                if (otherType != null && otherType != VarType.INT && otherType != VarType.DECIMAL) {
+                    compilation.error(right.range(), "'" + other.symbol().name() + "' is " + otherType.withArticle()
+                            + ", so it cannot be compared with a number.");
+                    return false;
+                }
                 item.put("m_intCompareVariable", true);
                 item.set("m_otherValueToCompare", other.symbol().toReference());
                 if (other.isEntry()) {
@@ -431,14 +437,14 @@ public final class ConditionCompiler {
         }
         if (reference.get() instanceof Reference.Variable variable) {
             VarType type = variable.isEntry() ? (castType != null ? castType : VarType.STRING) : variable.symbol().type();
-            if (type.isCollection() || method.method().startsWith("containsKey") || method.method().startsWith("containsValue")) {
+            if (type.isCollection() || method.method().equals("containsKey") || method.method().equals("containsValue")) {
                 return collectionMethod(method, variable, type, argument, negate);
             }
             if (type == VarType.STRING) {
                 return stringMethod(method, variable, argument, negate);
             }
             compilation.error(method.range(), "." + method.method() + "(...) needs a string, but '"
-                    + variable.symbol().name() + "' is " + describe(type) + ".");
+                    + variable.symbol().name() + "' is " + type.withArticle() + ".");
             return Optional.empty();
         }
         return compilation.magicText().reference(reference.get())
@@ -488,7 +494,7 @@ public final class ConditionCompiler {
             case "containsKey" -> comparison = COMPARE_CONTAINS_KEY;
             case "containsValue" -> comparison = COMPARE_CONTAINS_VALUE;
             default -> {
-                compilation.error(method.range(), "A " + type.keyword() + " has the methods .containsKey(k) and "
+                compilation.error(method.range(), "For " + type.withArticle() + ", use the methods .containsKey(k) and "
                         + ".containsValue(v).");
                 return Optional.empty();
             }
@@ -649,7 +655,4 @@ public final class ConditionCompiler {
         return parts;
     }
 
-    private static String describe(VarType type) {
-        return (type == VarType.INT ? "an " : "a ") + type.keyword();
-    }
 }
