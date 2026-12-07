@@ -54,18 +54,34 @@ public final class ActionCompiler {
         }
     }
 
+    /** Compiles one statement and adds its items to {@code out}. */
     private void compileStatement(Stmt statement, List<ObjectNode> out) {
-        switch (statement) {
-            case Stmt.CallStatement s -> compileCall(s).ifPresent(out::add);
-            case Stmt.Assignment s -> compilation.assignments().compile(s).ifPresent(out::add);
-            case Stmt.If s -> compileIf(s, out);
-            case Stmt.While s -> compileWhile(s, out);
-            case Stmt.DoWhile s -> compileDoWhile(s, out);
-            case Stmt.Repeat s -> compileRepeat(s, out);
-            case Stmt.For s -> compileFor(s, out);
-            case Stmt.Break s -> compileLoopControl(s, "breakFromLoop", "break", out);
-            case Stmt.Continue s -> compileLoopControl(s, "continueLoop", "continue", out);
-            case Stmt.Return s -> out.add(marker("terminateRunning", s));
+        if (statement instanceof Stmt.CallStatement call) {
+            Optional<ObjectNode> item = compileCall(call);
+            if (item.isPresent()) {
+                out.add(item.get());
+            }
+        } else if (statement instanceof Stmt.Assignment assignment) {
+            Optional<ObjectNode> item = compilation.assignments().compile(assignment);
+            if (item.isPresent()) {
+                out.add(item.get());
+            }
+        } else if (statement instanceof Stmt.If ifStatement) {
+            compileIf(ifStatement, out);
+        } else if (statement instanceof Stmt.While whileStatement) {
+            compileWhile(whileStatement, out);
+        } else if (statement instanceof Stmt.DoWhile doWhile) {
+            compileDoWhile(doWhile, out);
+        } else if (statement instanceof Stmt.Repeat repeat) {
+            compileRepeat(repeat, out);
+        } else if (statement instanceof Stmt.For forStatement) {
+            compileFor(forStatement, out);
+        } else if (statement instanceof Stmt.Break) {
+            compileLoopControl(statement, "breakFromLoop", "break", out);
+        } else if (statement instanceof Stmt.Continue) {
+            compileLoopControl(statement, "continueLoop", "continue", out);
+        } else if (statement instanceof Stmt.Return) {
+            out.add(marker("terminateRunning", statement));
         }
     }
 
@@ -84,13 +100,22 @@ public final class ActionCompiler {
             case "triggeredBy", "xor" -> misplaced(call, call.name() + "() is a condition. Use it in if (...) or when (...).");
             default -> compilation.commands().compileCall(CommandCategory.ACTION, call);
         };
-        compiled.ifPresent(item -> {
+        if (compiled.isPresent()) {
+            ObjectNode item = compiled.get();
             if (statement.when() != null) {
-                compilation.conditions().compile(statement.when()).ifPresent(list -> Items.setConstraints(item, list));
+                setCondition(item, statement.when());
             }
             Items.applyMeta(item, statement.meta());
-        });
+        }
         return compiled;
+    }
+
+    /** Compiles a condition into the m_constraintList of an item. After an error the item has none. */
+    private void setCondition(ObjectNode item, Expr condition) {
+        Optional<ConstraintList> constraints = compilation.conditions().compile(condition);
+        if (constraints.isPresent()) {
+            Items.setConstraints(item, constraints.get());
+        }
     }
 
     private Optional<ObjectNode> misplaced(Expr.Call call, String message) {
@@ -104,15 +129,19 @@ public final class ActionCompiler {
         for (int i = 0; i < statement.branches().size(); i++) {
             Stmt.Branch branch = statement.branches().get(i);
             boolean first = i == 0;
-            Optional<ObjectNode> opener = branch.condition() instanceof Expr.Call call && call.name().equals("confirm")
-                    ? compilation.helpers().confirm(call, first ? "ifConfirmedThen" : "elseIfConfirmedThen")
-                    : conditionalItem(first ? "ifCondition" : "elseIfCondition", branch.condition());
-            opener.ifPresent(item -> {
+            Optional<ObjectNode> opener;
+            if (branch.condition() instanceof Expr.Call call && call.name().equals("confirm")) {
+                // if (confirm(...)) has its own action, which asks the user.
+                opener = compilation.helpers().confirm(call, first ? "ifConfirmedThen" : "elseIfConfirmedThen");
+            } else {
+                opener = Optional.of(conditionalItem(first ? "ifCondition" : "elseIfCondition", branch.condition()));
+            }
+            if (opener.isPresent()) {
                 if (first) {
-                    Items.applyMeta(item, statement.meta());
+                    Items.applyMeta(opener.get(), statement.meta());
                 }
-                out.add(item);
-            });
+                out.add(opener.get());
+            }
             compileStatements(branch.body(), out);
         }
         if (statement.elseBody() != null) {
@@ -123,12 +152,11 @@ public final class ActionCompiler {
     }
 
     /** An IfConditionAction or ElseIfConditionAction with the condition in m_constraintList. */
-    private Optional<ObjectNode> conditionalItem(String commandName, Expr condition) {
+    private ObjectNode conditionalItem(String commandName, Expr condition) {
         ObjectNode item = Items.create(classType(commandName));
-        Optional<ConstraintList> constraints = compilation.conditions().compile(condition);
-        constraints.ifPresent(list -> Items.setConstraints(item, list));
-        // Keep the item even after an error, so the list stays balanced for later checks.
-        return Optional.of(item);
+        // The item is kept even after an error, so the list stays balanced for later checks.
+        setCondition(item, condition);
+        return item;
     }
 
     // ----- loops -------------------------------------------------------------------------
@@ -142,7 +170,7 @@ public final class ActionCompiler {
             loop.put("m_option", LOOP_ENDLESS);
         } else {
             loop.put("m_option", LOOP_WHILE_DO);
-            compilation.conditions().compile(statement.condition()).ifPresent(list -> Items.setConstraints(loop, list));
+            setCondition(loop, statement.condition());
         }
         compileLoopBody(loop, statement.body(), out);
     }
@@ -153,29 +181,26 @@ public final class ActionCompiler {
             loop.put("m_option", LOOP_ENDLESS);
         } else {
             loop.put("m_option", LOOP_DO_WHILE);
-            compilation.conditions().compile(statement.condition()).ifPresent(list -> Items.setConstraints(loop, list));
+            setCondition(loop, statement.condition());
         }
         compileLoopBody(loop, statement.body(), out);
     }
 
     private void compileRepeat(Stmt.Repeat statement, List<ObjectNode> out) {
         ObjectNode loop = loopItem(statement);
-        switch (statement.count()) {
-            case Expr.IntLiteral count -> {
-                if (count.value() < 1) {
-                    compilation.error(count.range(), "repeat needs a count of 1 or more.");
-                }
-                loop.put("m_option", LOOP_FIXED_COUNT);
-                loop.put("m_fixedOptionCount", count.value());
+        Expr countOrDuration = statement.count();
+        if (countOrDuration instanceof Expr.IntLiteral count) {
+            if (count.value() < 1) {
+                compilation.error(count.range(), "repeat needs a count of 1 or more.");
             }
-            case Expr.DurationLiteral duration -> {
-                loop.put("m_option", LOOP_TIMED);
-                writeTimedDuration(loop, duration);
-            }
-            default -> {
-                loop.put("m_option", LOOP_FIXED_COUNT);
-                writeCountVariable(loop, statement.count());
-            }
+            loop.put("m_option", LOOP_FIXED_COUNT);
+            loop.put("m_fixedOptionCount", count.value());
+        } else if (countOrDuration instanceof Expr.DurationLiteral duration) {
+            loop.put("m_option", LOOP_TIMED);
+            writeTimedDuration(loop, duration);
+        } else {
+            loop.put("m_option", LOOP_FIXED_COUNT);
+            writeCountVariable(loop, countOrDuration);
         }
         compileLoopBody(loop, statement.body(), out);
     }
@@ -205,8 +230,10 @@ public final class ActionCompiler {
         }
         loop.set("m_fixedOptionVariable", variable.get().symbol().toReference());
         if (variable.get().isEntry()) {
-            DictionaryKeys.render(compilation, variable.get().keys())
-                    .ifPresent(keys -> loop.set("fixedOptionDictionaryKeys", DictionaryKeys.keysObject(keys)));
+            Optional<List<String>> keys = DictionaryKeys.render(compilation, variable.get().keys());
+            if (keys.isPresent()) {
+                loop.set("fixedOptionDictionaryKeys", DictionaryKeys.keysObject(keys.get()));
+            }
         }
     }
 
@@ -262,19 +289,34 @@ public final class ActionCompiler {
         return value instanceof Expr.ListLiteral;
     }
 
+    /**
+     * The part of a variable's initial value at a key path, or null. For
+     * {@code dict d = {a: [1, 2]}} and the keys {@code ["a"]} this is the list {@code [1, 2]}.
+     */
     private static Expr initialValueAt(Declaration declaration, List<Expr> keys) {
         Expr current = declaration.initializer();
         for (Expr key : keys) {
-            current = switch (current) {
-                case Expr.ObjectLiteral object when key instanceof Expr.StringLiteral s && s.plainText().isPresent() ->
-                        object.entries().stream().filter(e -> e.key().equals(s.plainText().get()))
-                                .map(Expr.ObjectEntry::value).findFirst().orElse(null);
-                case Expr.ListLiteral list when key instanceof Expr.IntLiteral i
-                        && i.value() >= 0 && i.value() < list.elements().size() -> list.elements().get((int) i.value());
-                case null, default -> null;
-            };
+            current = valueAtKey(current, key);
         }
         return current;
+    }
+
+    /** The value of one key in an object or list literal, or null when there is none. */
+    private static Expr valueAtKey(Expr container, Expr key) {
+        if (container instanceof Expr.ObjectLiteral object && key instanceof Expr.StringLiteral string) {
+            String keyText = string.plainText().orElse(null);
+            for (Expr.ObjectEntry entry : object.entries()) {
+                if (entry.key().equals(keyText)) {
+                    return entry.value();
+                }
+            }
+        }
+        if (container instanceof Expr.ListLiteral list && key instanceof Expr.IntLiteral index) {
+            if (index.value() >= 0 && index.value() < list.elements().size()) {
+                return list.elements().get((int) index.value());
+            }
+        }
+        return null;
     }
 
     private ObjectNode loopItem(Stmt statement) {

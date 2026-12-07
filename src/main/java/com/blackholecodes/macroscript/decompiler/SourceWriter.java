@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -127,13 +126,13 @@ public final class SourceWriter {
             }
             if (node.isArray()) {
                 List<String> elements = new ArrayList<>();
-                node.forEach(element -> elements.add(literal(element)));
+                for (JsonNode element : node) {
+                    elements.add(literal(element));
+                }
                 return "[" + String.join(", ", elements) + "]";
             }
             List<String> entries = new ArrayList<>();
-            Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> field = fields.next();
+            for (Map.Entry<String, JsonNode> field : node.properties()) {
                 entries.add(StringLiterals.quote(field.getKey()) + ": " + literal(field.getValue()));
             }
             return entries.isEmpty() ? "{}" : "{" + String.join(", ", entries) + "}";

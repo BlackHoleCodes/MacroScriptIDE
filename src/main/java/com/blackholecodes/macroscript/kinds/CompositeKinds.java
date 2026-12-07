@@ -2,6 +2,7 @@ package com.blackholecodes.macroscript.kinds;
 
 import com.blackholecodes.macroscript.ast.Expr;
 import com.blackholecodes.macroscript.compiler.Compilation.Reference;
+import com.blackholecodes.macroscript.compiler.Items.ConstraintList;
 import com.blackholecodes.macroscript.compiler.Items.DictionaryKeys;
 import com.blackholecodes.macroscript.decompiler.Decompilation.ValueContext;
 import com.blackholecodes.macroscript.decompiler.SourceWriter.JsonSource;
@@ -11,6 +12,7 @@ import com.blackholecodes.macroscript.kinds.ParamKinds.JsonValues;
 import com.blackholecodes.macroscript.kinds.ParamKinds.ParamKindHandler;
 import com.blackholecodes.macroscript.kinds.ParamKinds.ValueHelpers;
 import com.blackholecodes.macroscript.kinds.ScalarKinds.EnumKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.FlagsKind;
 import com.blackholecodes.macroscript.mapping.ParamSpec.ConstantSpec;
 import com.blackholecodes.macroscript.mapping.ParamSpec.VariableEmit;
 import com.blackholecodes.macroscript.mapping.ParamSpec;
@@ -81,9 +83,11 @@ final class CompositeKinds {
                 argument.error("takes a whole variable, not a dict or array entry.");
                 return;
             }
-            boolean keysObject = argument.command().paramByJsonField(param.dictPathField())
-                    .map(ParamSpec::usesKeysObject)
-                    .orElse(true);
+            boolean keysObject = true;
+            Optional<ParamSpec> pathParam = argument.command().paramByJsonField(param.dictPathField());
+            if (pathParam.isPresent()) {
+                keysObject = pathParam.get().usesKeysObject();
+            }
             argument.writeCompanion(param.dictPathField(), DictionaryKeys.toJson(keys.get(), keysObject));
         }
 
@@ -173,7 +177,9 @@ final class CompositeKinds {
                 return Optional.empty();
             }
             List<String> quoted = new ArrayList<>();
-            keys.forEach(key -> quoted.add(StringLiterals.quote(key.asText())));
+            for (JsonNode key : keys) {
+                quoted.add(StringLiterals.quote(key.asText()));
+            }
             return Optional.of("[" + String.join(", ", quoted) + "]");
         }
     }
@@ -188,12 +194,14 @@ final class CompositeKinds {
 
         @Override
         public void compile(ArgumentContext argument) {
-            read(argument, argument.value()).ifPresent(app -> {
-                argument.write(argument.json().textNode(app.packageName()));
-                if (argument.param().companion() != null) {
-                    argument.writeCompanion(argument.param().companion(), argument.json().textNode(app.displayName()));
-                }
-            });
+            Optional<App> app = read(argument, argument.value());
+            if (app.isEmpty()) {
+                return;
+            }
+            argument.write(argument.json().textNode(app.get().packageName()));
+            if (argument.param().companion() != null) {
+                argument.writeCompanion(argument.param().companion(), argument.json().textNode(app.get().displayName()));
+            }
         }
 
         /** A package name and the name to show for it. */
@@ -207,7 +215,13 @@ final class CompositeKinds {
             }
             if (value instanceof Expr.Call call && call.name().equals("app")) {
                 Optional<List<String>> strings = ValueHelpers.strings(argument, call, 2, EXAMPLE);
-                return strings.map(s -> new App(s.get(0), s.size() > 1 ? s.get(1) : s.get(0)));
+                if (strings.isEmpty()) {
+                    return Optional.empty();
+                }
+                String packageName = strings.get().get(0);
+                // Without a display name, the package name is shown.
+                String displayName = strings.get().size() > 1 ? strings.get().get(1) : packageName;
+                return Optional.of(new App(packageName, displayName));
             }
             argument.error(value, "needs an app, for example " + EXAMPLE + ".");
             return Optional.empty();
@@ -282,7 +296,10 @@ final class CompositeKinds {
 
         @Override
         public void compile(ArgumentContext argument) {
-            read(argument, argument.value()).ifPresent(argument::write);
+            Optional<ObjectNode> contact = read(argument, argument.value());
+            if (contact.isPresent()) {
+                argument.write(contact.get());
+            }
         }
 
         static Optional<ObjectNode> read(ArgumentContext argument, Expr value) {
@@ -291,14 +308,15 @@ final class CompositeKinds {
                 return Optional.empty();
             }
             Optional<List<String>> strings = ValueHelpers.strings(argument, call, 2, EXAMPLE);
-            return strings.map(s -> {
-                ObjectNode contact = argument.json().objectNode();
-                contact.put("m_id", "-1");
-                contact.put("m_lookupKey", "-1");
-                contact.put("m_name", s.get(0));
-                contact.put("m_number", s.size() > 1 ? s.get(1) : "");
-                return contact;
-            });
+            if (strings.isEmpty()) {
+                return Optional.empty();
+            }
+            ObjectNode contact = argument.json().objectNode();
+            contact.put("m_id", "-1");
+            contact.put("m_lookupKey", "-1");
+            contact.put("m_name", strings.get().get(0));
+            contact.put("m_number", strings.get().size() > 1 ? strings.get().get(1) : "");
+            return Optional.of(contact);
         }
 
         @Override
@@ -337,7 +355,9 @@ final class CompositeKinds {
         public Optional<String> decompile(ValueContext context) {
             JsonNode value = context.value();
             List<String> contacts = new ArrayList<>();
-            value.forEach(contact -> contacts.add(ContactKind.source(context, contact)));
+            for (JsonNode contact : value) {
+                contacts.add(ContactKind.source(context, contact));
+            }
             return Optional.of("[" + String.join(", ", contacts) + "]");
         }
     }
@@ -385,7 +405,10 @@ final class CompositeKinds {
                 argument.error("needs an object, for example {\"key\": \"value\"}.");
                 return;
             }
-            JsonValues.convert(argument.compilation(), argument.value(), true).ifPresent(argument::write);
+            Optional<JsonNode> json = JsonValues.convert(argument.compilation(), argument.value(), true);
+            if (json.isPresent()) {
+                argument.write(json.get());
+            }
         }
 
         @Override
@@ -490,7 +513,10 @@ final class CompositeKinds {
         @Override
         public void compile(ArgumentContext argument) {
             if (argument.value() instanceof Expr.Call call && call.name().equals("block")) {
-                argument.compilation().actionBlocks().blockData(argument.compilation(), call).ifPresent(argument::write);
+                Optional<ObjectNode> data = argument.compilation().actionBlocks().blockData(argument.compilation(), call);
+                if (data.isPresent()) {
+                    argument.write(data.get());
+                }
             } else {
                 argument.error("needs " + EXAMPLE + ".");
             }
@@ -574,7 +600,9 @@ final class CompositeKinds {
                 return Optional.empty();
             }
             List<String> triggers = new ArrayList<>();
-            value.forEach(trigger -> triggers.add(context.decompilation().triggerCall(trigger)));
+            for (JsonNode trigger : value) {
+                triggers.add(context.decompilation().triggerCall(trigger));
+            }
             return Optional.of(triggers.size() == 1 ? triggers.get(0) : "[" + String.join(", ", triggers) + "]");
         }
     }
@@ -584,8 +612,10 @@ final class CompositeKinds {
 
         @Override
         public void compile(ArgumentContext argument) {
-            argument.compilation().conditions().compile(argument.value())
-                    .ifPresent(constraints -> argument.write(constraints.toJson()));
+            Optional<ConstraintList> constraints = argument.compilation().conditions().compile(argument.value());
+            if (constraints.isPresent()) {
+                argument.write(constraints.get().toJson());
+            }
         }
 
         @Override
@@ -623,7 +653,7 @@ final class CompositeKinds {
                 Optional<ConstantSpec> stream = param.constant(entry.key());
                 if (stream.isEmpty()) {
                     argument.error(entry.value(), "has no stream " + entry.key() + ". Use one of: "
-                            + EnumKind.listed(EnumKind.constantNames(param)) + ".");
+                            + EnumKind.listed(param.constantNames()) + ".");
                     return;
                 }
                 if (!(entry.value() instanceof Expr.IntLiteral level) || level.value() < 0 || level.value() > 100) {
@@ -645,8 +675,10 @@ final class CompositeKinds {
         }
 
         private static void writeTo(ArgumentContext argument, String paramName, ArrayNode value) {
-            argument.command().param(paramName)
-                    .ifPresent(target -> argument.writeCompanion(target.jsonField(), value));
+            Optional<ParamSpec> target = argument.command().param(paramName);
+            if (target.isPresent()) {
+                argument.writeCompanion(target.get().jsonField(), value);
+            }
         }
 
         @Override
@@ -659,9 +691,10 @@ final class CompositeKinds {
             List<String> entries = new ArrayList<>();
             for (int i = 0; i < changed.size() && i < volumes.size(); i++) {
                 if (changed.get(i).asBoolean()) {
-                    int index = i;
-                    ConstantSpec stream = context.param().constants().stream().filter(c -> c.value().asInt() == index)
-                            .findFirst().orElseThrow(() -> context.unrepresentable("stream " + index + " has no name"));
+                    ConstantSpec stream = FlagsKind.constantWithValue(context.param(), i);
+                    if (stream == null) {
+                        throw context.unrepresentable("stream " + i + " has no name");
+                    }
                     entries.add(stream.name() + ": " + volumes.get(i).asInt());
                 }
             }
@@ -669,8 +702,15 @@ final class CompositeKinds {
         }
 
         private static JsonNode companionArray(ValueContext context, String paramName) {
-            JsonNode node = context.command().param(paramName).map(p -> context.companion(p.jsonField())).orElse(null);
-            return node != null && node.isArray() ? node : null;
+            Optional<ParamSpec> param = context.command().param(paramName);
+            if (param.isEmpty()) {
+                return null;
+            }
+            JsonNode node = context.companion(param.get().jsonField());
+            if (node == null || !node.isArray()) {
+                return null;
+            }
+            return node;
         }
     }
 }

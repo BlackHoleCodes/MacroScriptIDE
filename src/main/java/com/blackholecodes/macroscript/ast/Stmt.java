@@ -12,7 +12,7 @@ import java.util.Optional;
  *
  * <p>Also in this file: {@link AssignOp}.
  */
-public sealed interface Stmt {
+public interface Stmt {
 
     ItemMeta meta();
 

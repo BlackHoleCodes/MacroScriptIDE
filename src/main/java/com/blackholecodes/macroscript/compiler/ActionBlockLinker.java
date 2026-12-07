@@ -67,7 +67,13 @@ public final class ActionBlockLinker {
 
     /** The compiled blocks, for {@code macro.exportedActionBlocks}. */
     List<ObjectNode> exportedBlocks() {
-        return linked.values().stream().map(LinkedBlock::macro).filter(java.util.Objects::nonNull).toList();
+        List<ObjectNode> blocks = new ArrayList<>();
+        for (LinkedBlock block : linked.values()) {
+            if (block.macro() != null) {
+                blocks.add(block.macro());
+            }
+        }
+        return blocks;
     }
 
     /** The errors and warnings in the files of the called blocks. */
@@ -151,11 +157,16 @@ public final class ActionBlockLinker {
                 ok = false;
             } else if (input.type().isCollection()) {
                 Optional<Reference.Variable> variable = caller.references().resolveVariable(entry.value());
-                ok &= variable.isPresent() && writeVariable(caller, variable.get(), entry.key(), vars, dictionaries);
+                if (variable.isEmpty() || !writeVariable(caller, variable.get(), entry.key(), vars, dictionaries)) {
+                    ok = false;
+                }
             } else {
                 Optional<String> text = caller.magicText().textValue(entry.value());
-                text.ifPresent(t -> vars.put(entry.key(), t));
-                ok &= text.isPresent();
+                if (text.isPresent()) {
+                    vars.put(entry.key(), text.get());
+                } else {
+                    ok = false;
+                }
             }
         }
         return ok;
@@ -247,7 +258,9 @@ public final class ActionBlockLinker {
         long guid = guids.next();
         ObjectNode macro = new MacroCompiler(compilation).compile(parsed.file(), source.baseName());
         macro.put("m_GUID", guid);
-        diagnostics.all().forEach(d -> blockDiagnostics.add(d.inFile(source.path())));
+        for (Diagnostic diagnostic : diagnostics.all()) {
+            blockDiagnostics.add(diagnostic.inFile(source.path()));
+        }
 
         Map<String, VariableSymbol> inputs = new LinkedHashMap<>();
         Map<String, VariableSymbol> outputs = new LinkedHashMap<>();

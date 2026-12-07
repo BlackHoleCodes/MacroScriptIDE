@@ -2,6 +2,7 @@ package com.blackholecodes.macroscript.mapping;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -78,12 +79,31 @@ public record ParamSpec(
         return "dictkeys".equals(schemaType);
     }
 
+    /** The names of the constants, for example ["TURN_ON", "TURN_OFF", "TOGGLE"]. */
+    public List<String> constantNames() {
+        List<String> names = new ArrayList<>();
+        for (ConstantSpec constant : constants) {
+            names.add(constant.name());
+        }
+        return names;
+    }
+
     public Optional<ConstantSpec> constant(String constantName) {
-        return constants.stream().filter(c -> c.name().equals(constantName)).findFirst();
+        for (ConstantSpec constant : constants) {
+            if (constant.name().equals(constantName)) {
+                return Optional.of(constant);
+            }
+        }
+        return Optional.empty();
     }
 
     public Optional<ConstantSpec> constantWithValue(JsonNode value) {
-        return constants.stream().filter(c -> c.value().equals(value)).findFirst();
+        for (ConstantSpec constant : constants) {
+            if (constant.value().equals(value)) {
+                return Optional.of(constant);
+            }
+        }
+        return Optional.empty();
     }
 
     /**

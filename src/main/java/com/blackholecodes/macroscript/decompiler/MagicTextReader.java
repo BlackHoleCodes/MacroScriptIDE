@@ -76,7 +76,11 @@ final class MagicTextReader {
                 return Optional.of(loop.key());
             }
         }
-        return decompilation.mapping().systemValueByMagicText("{" + code + "}").map(SystemValue::name).map(name -> "sys." + name);
+        Optional<SystemValue> systemValue = decompilation.mapping().systemValueByMagicText("{" + code + "}");
+        if (systemValue.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("sys." + systemValue.get().name());
     }
 
     private Optional<String> variableReference(String code) {
@@ -96,7 +100,14 @@ final class MagicTextReader {
             return Optional.of(name);
         }
         Optional<List<String>> keys = keys(rest.substring(bracket));
-        return keys.map(list -> name + String.join("", list.stream().map(k -> "[" + k + "]").toList()));
+        if (keys.isEmpty()) {
+            return Optional.empty();
+        }
+        StringBuilder reference = new StringBuilder(name);
+        for (String key : keys.get()) {
+            reference.append('[').append(key).append(']');
+        }
+        return Optional.of(reference.toString());
     }
 
     /** Splits {@code [a][{lv=k}]} into key expressions: {@code "a"} and {@code k}. */
@@ -194,8 +205,10 @@ final class MagicTextReader {
                         throw new UnrepresentableException("Unbalanced braces in the expression " + expression);
                     }
                     Optional<String> reference = magicText.reference(expression.substring(i + 1, close));
-                    out.append(reference.orElseThrow(
-                            () -> new UnrepresentableException("Unknown magic text in the expression " + expression)));
+                    if (reference.isEmpty()) {
+                        throw new UnrepresentableException("Unknown magic text in the expression " + expression);
+                    }
+                    out.append(reference.get());
                     i = close + 1;
                 } else if ("+-*/%".indexOf(c) >= 0) {
                     boolean unary = out.isEmpty() || out.toString().endsWith("(") || out.toString().endsWith(" ");

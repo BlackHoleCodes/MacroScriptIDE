@@ -122,7 +122,9 @@ final class MacroCompiler {
 
     private static ArrayNode toArray(List<ObjectNode> items) {
         ArrayNode array = JsonNodeFactory.instance.arrayNode();
-        items.forEach(array::add);
+        for (ObjectNode item : items) {
+            array.add(item);
+        }
         return array;
     }
 
@@ -214,16 +216,11 @@ final class MacroCompiler {
 
         private Optional<Integer> logLevel(Annotation annotation) {
             if (annotation.argument() instanceof Expr.Name level) {
-                switch (level.name()) {
-                    case "FULL" -> {
-                        return Optional.of(0);
-                    }
-                    case "TRIGGERS_ONLY" -> {
-                        return Optional.of(1);
-                    }
-                    default -> {
-                        // Reported below.
-                    }
+                if (level.name().equals("FULL")) {
+                    return Optional.of(0);
+                }
+                if (level.name().equals("TRIGGERS_ONLY")) {
+                    return Optional.of(1);
                 }
             }
             compilation.error(annotation.range(), "@logLevel needs FULL or TRIGGERS_ONLY.");
@@ -269,7 +266,10 @@ final class MacroCompiler {
                     continue;
                 }
                 if (!symbol.isGlobal()) {
-                    localVariable(declaration).ifPresent(localVariables::add);
+                    Optional<ObjectNode> variable = localVariable(declaration);
+                    if (variable.isPresent()) {
+                        localVariables.add(variable.get());
+                    }
                 }
             }
             return localVariables;
@@ -344,13 +344,14 @@ final class MacroCompiler {
         }
 
         private boolean writeDecimal(ObjectNode variable, Expr initializer) {
-            switch (initializer) {
-                case null -> variable.put("m_decimalValue", 0.0);
-                case Expr.DecimalLiteral d -> variable.put("m_decimalValue", d.value());
-                case Expr.IntLiteral i -> variable.put("m_decimalValue", (double) i.value());
-                default -> {
-                    return wrongInitializer(initializer, "a number");
-                }
+            if (initializer == null) {
+                variable.put("m_decimalValue", 0.0);
+            } else if (initializer instanceof Expr.DecimalLiteral number) {
+                variable.put("m_decimalValue", number.value());
+            } else if (initializer instanceof Expr.IntLiteral number) {
+                variable.put("m_decimalValue", (double) number.value());
+            } else {
+                return wrongInitializer(initializer, "a number");
             }
             return true;
         }
@@ -372,13 +373,22 @@ final class MacroCompiler {
         }
 
         private boolean writeDictionary(ObjectNode variable, Expr initializer, boolean isArray) {
-            if (initializer != null && !(isArray ? initializer instanceof Expr.ListLiteral : initializer instanceof Expr.ObjectLiteral)) {
-                return wrongInitializer(initializer, isArray ? "an array literal [a, b]" : "a dict literal {\"key\": value}");
+            if (initializer == null) {
+                variable.set("dictionary", dictionary(JSON.arrayNode(), isArray)); // empty
+                return true;
             }
-            Optional<ObjectNode> dictionary = initializer == null ? Optional.of(dictionary(JSON.arrayNode(), isArray))
-                    : dictionaryLiteral(initializer);
-            dictionary.ifPresent(d -> variable.set("dictionary", d));
-            return dictionary.isPresent();
+            if (isArray && !(initializer instanceof Expr.ListLiteral)) {
+                return wrongInitializer(initializer, "an array literal [a, b]");
+            }
+            if (!isArray && !(initializer instanceof Expr.ObjectLiteral)) {
+                return wrongInitializer(initializer, "a dict literal {\"key\": value}");
+            }
+            Optional<ObjectNode> dictionary = dictionaryLiteral(initializer);
+            if (dictionary.isEmpty()) {
+                return false;
+            }
+            variable.set("dictionary", dictionary.get());
+            return true;
         }
 
         /** A dict or array literal as {@code {"entries": [...], "isArray": ...}}. */
@@ -406,32 +416,30 @@ final class MacroCompiler {
 
         private Optional<ObjectNode> entry(String key, Expr value) {
             ObjectNode valueNode = JSON.objectNode();
-            switch (value) {
-                case Expr.StringLiteral s when !s.hasInterpolation() -> scalar(valueNode, VarType.STRING).put(
-                        VarType.STRING.entryValueField(), s.plainText().orElseThrow());
-                case Expr.IntLiteral i -> scalar(valueNode, VarType.INT).put(VarType.INT.entryValueField(), i.value());
-                case Expr.DecimalLiteral d -> scalar(valueNode, VarType.DECIMAL).put(VarType.DECIMAL.entryValueField(), d.value());
-                case Expr.BoolLiteral b -> scalar(valueNode, VarType.BOOL).put(VarType.BOOL.entryValueField(), b.value());
-                case Expr.ListLiteral l -> {
-                    Optional<ObjectNode> nested = dictionaryLiteral(l);
-                    if (nested.isEmpty()) {
-                        return Optional.empty();
-                    }
-                    valueNode.put("type", VarType.ARRAY.entryType());
-                    valueNode.setAll(nested.get());
-                }
-                case Expr.ObjectLiteral o -> {
-                    Optional<ObjectNode> nested = dictionaryLiteral(o);
-                    if (nested.isEmpty()) {
-                        return Optional.empty();
-                    }
-                    valueNode.put("type", VarType.DICT.entryType());
-                    valueNode.setAll(nested.get());
-                }
-                default -> {
-                    compilation.error(value.range(), "A dict or array entry must be a string, number, bool, dict or array literal.");
+            if (value instanceof Expr.StringLiteral string && !string.hasInterpolation()) {
+                valueNode.put("type", VarType.STRING.entryType());
+                valueNode.put(VarType.STRING.entryValueField(), string.plainText().orElseThrow());
+            } else if (value instanceof Expr.IntLiteral number) {
+                valueNode.put("type", VarType.INT.entryType());
+                valueNode.put(VarType.INT.entryValueField(), number.value());
+            } else if (value instanceof Expr.DecimalLiteral number) {
+                valueNode.put("type", VarType.DECIMAL.entryType());
+                valueNode.put(VarType.DECIMAL.entryValueField(), number.value());
+            } else if (value instanceof Expr.BoolLiteral bool) {
+                valueNode.put("type", VarType.BOOL.entryType());
+                valueNode.put(VarType.BOOL.entryValueField(), bool.value());
+            } else if (value instanceof Expr.ListLiteral || value instanceof Expr.ObjectLiteral) {
+                // A nested array or dict.
+                Optional<ObjectNode> nested = dictionaryLiteral(value);
+                if (nested.isEmpty()) {
                     return Optional.empty();
                 }
+                VarType type = value instanceof Expr.ListLiteral ? VarType.ARRAY : VarType.DICT;
+                valueNode.put("type", type.entryType());
+                valueNode.setAll(nested.get());
+            } else {
+                compilation.error(value.range(), "A dict or array entry must be a string, number, bool, dict or array literal.");
+                return Optional.empty();
             }
             ObjectNode entry = JSON.objectNode();
             entry.put("key", key);
@@ -439,10 +447,6 @@ final class MacroCompiler {
             return Optional.of(entry);
         }
 
-        private static ObjectNode scalar(ObjectNode valueNode, VarType type) {
-            valueNode.put("type", type.entryType());
-            return valueNode;
-        }
 
         private static ObjectNode dictionary(ArrayNode entries, boolean isArray) {
             ObjectNode dictionary = JSON.objectNode();
@@ -485,7 +489,10 @@ final class MacroCompiler {
         List<ObjectNode> compileBlock(List<TriggerStatement> statements) {
             List<ObjectNode> items = new ArrayList<>();
             for (TriggerStatement statement : statements) {
-                compile(statement).ifPresent(items::add);
+                Optional<ObjectNode> item = compile(statement);
+                if (item.isPresent()) {
+                    items.add(item.get());
+                }
             }
             return items;
         }
@@ -497,10 +504,16 @@ final class MacroCompiler {
             }
             ObjectNode item = compiled.get();
             if (statement.label() != null) {
-                compilation.scope().label(statement.label()).ifPresent(label -> item.put("m_SIGUID", label.guid()));
+                Optional<TriggerLabel> label = compilation.scope().label(statement.label());
+                if (label.isPresent()) {
+                    item.put("m_SIGUID", label.get().guid());
+                }
             }
             if (statement.when() != null) {
-                compilation.conditions().compile(statement.when()).ifPresent(list -> Items.setConstraints(item, list));
+                Optional<ConstraintList> constraints = compilation.conditions().compile(statement.when());
+                if (constraints.isPresent()) {
+                    Items.setConstraints(item, constraints.get());
+                }
             }
             Items.applyMeta(item, statement.meta());
             return Optional.of(item);

@@ -36,18 +36,31 @@ public final class MagicText {
 
     /** The magic text of a reference, for example {@code {lv=scores[lives]}}. */
     public Optional<String> reference(Reference reference) {
-        return switch (reference) {
-            case Reference.System s -> Optional.of(s.value().magicText());
-            case Reference.LoopKey k -> Optional.of(k.scope().keyMagicText());
-            case Reference.LoopValue v -> Optional.of(LoopScope.valueMagicText());
-            case Reference.Variable v -> keyPath(v.keys())
-                    .map(path -> "{" + v.symbol().magicTextPrefix() + "=" + v.symbol().name() + path + "}");
-        };
+        if (reference instanceof Reference.System system) {
+            return Optional.of(system.value().magicText());
+        }
+        if (reference instanceof Reference.LoopKey loopKey) {
+            return Optional.of(loopKey.scope().keyMagicText());
+        }
+        if (reference instanceof Reference.LoopValue) {
+            return Optional.of(LoopScope.valueMagicText());
+        }
+        Reference.Variable variable = (Reference.Variable) reference;
+        Optional<String> path = keyPath(variable.keys());
+        if (path.isEmpty()) {
+            return Optional.empty();
+        }
+        VariableSymbol symbol = variable.symbol();
+        return Optional.of("{" + symbol.magicTextPrefix() + "=" + symbol.name() + path.get() + "}");
     }
 
     /** Resolves an expression as a reference and returns its magic text. */
     public Optional<String> reference(Expr expr) {
-        return compilation.references().resolve(expr).flatMap(this::reference);
+        Optional<Reference> reference = compilation.references().resolve(expr);
+        if (reference.isEmpty()) {
+            return Optional.empty();
+        }
+        return reference(reference.get());
     }
 
     /** The {@code [a][b]} part of an entry reference. */
@@ -68,17 +81,17 @@ public final class MagicText {
      * variable that holds the key.
      */
     public Optional<String> key(Expr key) {
-        return switch (key) {
-            case Expr.StringLiteral s when !s.hasInterpolation() -> s.plainText();
-            case Expr.IntLiteral i -> Optional.of(Long.toString(i.value()));
-            case Expr.Name n -> reference(n);
-            case Expr.Index i -> reference(i);
-            case Expr.SysValue s -> reference(s);
-            default -> {
-                compilation.error(key.range(), "A key must be a string, an int or a variable.");
-                yield Optional.empty();
-            }
-        };
+        if (key instanceof Expr.StringLiteral string && !string.hasInterpolation()) {
+            return string.plainText();
+        }
+        if (key instanceof Expr.IntLiteral number) {
+            return Optional.of(Long.toString(number.value()));
+        }
+        if (key instanceof Expr.Name || key instanceof Expr.Index || key instanceof Expr.SysValue) {
+            return reference(key);
+        }
+        compilation.error(key.range(), "A key must be a string, an int or a variable.");
+        return Optional.empty();
     }
 
     // ----- strings -----------------------------------------------------------------------
@@ -89,17 +102,24 @@ public final class MagicText {
         boolean ok = true;
         List<StringPart> parts = literal.parts();
         for (int i = 0; i < parts.size(); i++) {
-            switch (parts.get(i)) {
-                case StringPart.Text t -> out.append(t.text());
-                case StringPart.Interpolation in -> {
-                    Optional<String> value = reference(in.expression());
-                    ok &= value.isPresent();
-                    value.ifPresent(out::append);
+            StringPart part = parts.get(i);
+            if (part instanceof StringPart.Text text) {
+                out.append(text.text());
+            } else if (part instanceof StringPart.Interpolation interpolation) {
+                Optional<String> value = reference(interpolation.expression());
+                if (value.isPresent()) {
+                    out.append(value.get());
+                } else {
+                    ok = false;
                 }
-                case StringPart.EscapedBrace b -> out.append(escapedBrace(parts, i));
+            } else {
+                out.append(escapedBrace(parts, i));
             }
         }
-        return ok ? Optional.of(out.toString()) : Optional.empty();
+        if (!ok) {
+            return Optional.empty();
+        }
+        return Optional.of(out.toString());
     }
 
     /**
@@ -127,21 +147,29 @@ public final class MagicText {
      * variable or sys value, or a number.
      */
     public Optional<String> textValue(Expr value) {
-        return switch (value) {
-            case Expr.StringLiteral s -> text(s);
-            case Expr.IntLiteral i -> Optional.of(Long.toString(i.value()));
-            case Expr.DecimalLiteral d -> Optional.of(formatDecimal(d.value()));
-            case Expr.BoolLiteral b -> Optional.of(Boolean.toString(b.value()));
-            case Expr.Name n -> reference(n);
-            case Expr.SysValue s -> reference(s);
-            case Expr.Index i -> reference(i);
-            case Expr.Cast c -> textValue(c.operand());
-            case Expr.Binary b when b.operator() == Operator.ADD -> concatenation(b);
-            default -> {
-                compilation.error(value.range(), "Expected text here, for example \"Hello ${name}\".");
-                yield Optional.empty();
-            }
-        };
+        if (value instanceof Expr.StringLiteral string) {
+            return text(string);
+        }
+        if (value instanceof Expr.IntLiteral number) {
+            return Optional.of(Long.toString(number.value()));
+        }
+        if (value instanceof Expr.DecimalLiteral number) {
+            return Optional.of(formatDecimal(number.value()));
+        }
+        if (value instanceof Expr.BoolLiteral bool) {
+            return Optional.of(Boolean.toString(bool.value()));
+        }
+        if (value instanceof Expr.Name || value instanceof Expr.SysValue || value instanceof Expr.Index) {
+            return reference(value);
+        }
+        if (value instanceof Expr.Cast cast) {
+            return textValue(cast.operand());
+        }
+        if (value instanceof Expr.Binary binary && binary.operator() == Operator.ADD) {
+            return concatenation(binary);
+        }
+        compilation.error(value.range(), "Expected text here, for example \"Hello ${name}\".");
+        return Optional.empty();
     }
 
     /** The magic text for {@code "a" + name + "b"}: the parts joined with no separator. */
@@ -149,7 +177,10 @@ public final class MagicText {
         if (expr instanceof Expr.Binary binary && binary.operator() == Operator.ADD) {
             Optional<String> left = concatenation(binary.left());
             Optional<String> right = concatenation(binary.right());
-            return left.isPresent() && right.isPresent() ? Optional.of(left.get() + right.get()) : Optional.empty();
+            if (left.isEmpty() || right.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(left.get() + right.get());
         }
         return textValue(expr);
     }
@@ -164,31 +195,50 @@ public final class MagicText {
         return arithmetic(expr, 0);
     }
 
+    /**
+     * @param parentPrecedence the precedence of the operator around this expression. When it
+     *                         binds more tightly than this expression's operator, the text gets
+     *                         parentheses: {@code (a + b) * 2}.
+     */
     private Optional<String> arithmetic(Expr expr, int parentPrecedence) {
-        return switch (expr) {
-            case Expr.IntLiteral i -> Optional.of(Long.toString(i.value()));
-            case Expr.DecimalLiteral d -> Optional.of(formatDecimal(d.value()));
-            case Expr.Negate n -> arithmetic(n.operand(), Operator.MULTIPLY.precedence() + 1).map(text -> "-" + text);
-            case Expr.Name n -> numericReference(n);
-            case Expr.SysValue s -> reference(s);
-            case Expr.Index i -> numericReference(i);
-            case Expr.Cast c -> arithmetic(c.operand(), parentPrecedence);
-            case Expr.Binary b when b.operator().isArithmetic() -> {
-                int precedence = b.operator().precedence();
-                Optional<String> left = arithmetic(b.left(), precedence);
-                // The right side needs parentheses at equal precedence: a - (b - c).
-                Optional<String> right = arithmetic(b.right(), precedence + 1);
-                if (left.isEmpty() || right.isEmpty()) {
-                    yield Optional.empty();
-                }
-                String text = left.get() + b.operator().symbol() + right.get();
-                yield Optional.of(precedence < parentPrecedence ? "(" + text + ")" : text);
+        if (expr instanceof Expr.IntLiteral number) {
+            return Optional.of(Long.toString(number.value()));
+        }
+        if (expr instanceof Expr.DecimalLiteral number) {
+            return Optional.of(formatDecimal(number.value()));
+        }
+        if (expr instanceof Expr.Negate negate) {
+            Optional<String> operand = arithmetic(negate.operand(), Operator.MULTIPLY.precedence() + 1);
+            if (operand.isEmpty()) {
+                return Optional.empty();
             }
-            default -> {
-                compilation.error(expr.range(), "Expected a number, a number variable or arithmetic (+ - * / %) here.");
-                yield Optional.empty();
+            return Optional.of("-" + operand.get());
+        }
+        if (expr instanceof Expr.Name || expr instanceof Expr.Index) {
+            return numericReference(expr);
+        }
+        if (expr instanceof Expr.SysValue) {
+            return reference(expr);
+        }
+        if (expr instanceof Expr.Cast cast) {
+            return arithmetic(cast.operand(), parentPrecedence);
+        }
+        if (expr instanceof Expr.Binary binary && binary.operator().isArithmetic()) {
+            int precedence = binary.operator().precedence();
+            Optional<String> left = arithmetic(binary.left(), precedence);
+            // The right side needs parentheses at equal precedence: a - (b - c).
+            Optional<String> right = arithmetic(binary.right(), precedence + 1);
+            if (left.isEmpty() || right.isEmpty()) {
+                return Optional.empty();
             }
-        };
+            String text = left.get() + binary.operator().symbol() + right.get();
+            if (precedence < parentPrecedence) {
+                text = "(" + text + ")";
+            }
+            return Optional.of(text);
+        }
+        compilation.error(expr.range(), "Expected a number, a number variable or arithmetic (+ - * / %) here.");
+        return Optional.empty();
     }
 
     private Optional<String> numericReference(Expr expr) {
@@ -225,13 +275,16 @@ public final class MagicText {
 
         /** True when the expression has the form of a reference (a name, sys value or index). */
         public static boolean looksLikeReference(Expr expr) {
-            return switch (expr) {
-                case Expr.Name n -> true;
-                case Expr.SysValue s -> true;
-                case Expr.Index i -> looksLikeReference(i.target());
-                case Expr.Cast c -> looksLikeReference(c.operand());
-                default -> false;
-            };
+            if (expr instanceof Expr.Name || expr instanceof Expr.SysValue) {
+                return true;
+            }
+            if (expr instanceof Expr.Index index) {
+                return looksLikeReference(index.target());
+            }
+            if (expr instanceof Expr.Cast cast) {
+                return looksLikeReference(cast.operand());
+            }
+            return false;
         }
 
         /**
@@ -240,16 +293,20 @@ public final class MagicText {
          * @return the reference, or empty after an error was reported
          */
         public Optional<Reference> resolve(Expr expr) {
-            return switch (expr) {
-                case Expr.Name name -> resolveName(name);
-                case Expr.SysValue sys -> resolveSystem(sys);
-                case Expr.Index index -> resolveIndex(index);
-                case Expr.Cast cast -> resolve(cast.operand());
-                default -> {
-                    compilation.error(expr.range(), "Expected a variable name or a sys value here.");
-                    yield Optional.empty();
-                }
-            };
+            if (expr instanceof Expr.Name name) {
+                return resolveName(name);
+            }
+            if (expr instanceof Expr.SysValue sys) {
+                return resolveSystem(sys);
+            }
+            if (expr instanceof Expr.Index index) {
+                return resolveIndex(index);
+            }
+            if (expr instanceof Expr.Cast cast) {
+                return resolve(cast.operand());
+            }
+            compilation.error(expr.range(), "Expected a variable name or a sys value here.");
+            return Optional.empty();
         }
 
         /** Resolves a reference that must be a declared variable (optionally with keys). */
@@ -286,7 +343,9 @@ public final class MagicText {
                 return Optional.of(new Reference.Variable(symbol.get(), List.of()));
             }
             List<String> known = new ArrayList<>();
-            scope.variables().forEach(v -> known.add(v.name()));
+            for (VariableSymbol variable : scope.variables()) {
+                known.add(variable.name());
+            }
             compilation.error(name.range(), "'" + name.name() + "' is not declared. Declare it in the variables block."
                     + Suggestions.didYouMean(name.name(), known));
             return Optional.empty();
@@ -297,7 +356,10 @@ public final class MagicText {
             if (value.isPresent()) {
                 return Optional.of(new Reference.System(value.get()));
             }
-            List<String> names = compilation.mapping().systemValues().stream().map(SystemValue::name).toList();
+            List<String> names = new ArrayList<>();
+            for (SystemValue systemValue : compilation.mapping().systemValues()) {
+                names.add(systemValue.name());
+            }
             compilation.error(sys.range(), "Unknown system value 'sys." + sys.name() + "'."
                     + Suggestions.didYouMean(sys.name(), names));
             return Optional.empty();

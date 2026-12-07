@@ -251,7 +251,7 @@ public final class Compilation {
      * Something an expression can read a value from: a variable (optionally a dict or array
      * entry), a system value, or the key or value of the innermost for loop.
      */
-    public sealed interface Reference {
+    public interface Reference {
 
         /** A variable, or an entry of a dict or array variable when {@code keys} is not empty. */
         record Variable(VariableSymbol symbol, List<Expr> keys) implements Reference {
@@ -274,12 +274,14 @@ public final class Compilation {
 
         /** The type of the value, or null when the compiler cannot know it. */
         default VarType knownType() {
-            return switch (this) {
-                case Variable v -> v.isEntry() ? null : v.symbol().type();
-                case LoopKey k -> k.scope().isArray() ? VarType.INT : VarType.STRING;
-                case System s -> null;
-                case LoopValue l -> null;
-            };
+            if (this instanceof Variable variable && !variable.isEntry()) {
+                return variable.symbol().type();
+            }
+            if (this instanceof LoopKey loopKey) {
+                // The key of an array loop is the index; the key of a dict loop is text.
+                return loopKey.scope().isArray() ? VarType.INT : VarType.STRING;
+            }
+            return null;
         }
     }
 }

@@ -31,16 +31,29 @@ public final class Diagnostics {
     }
 
     public boolean hasErrors() {
-        return items.stream().anyMatch(Diagnostic::isError);
+        return errorCount() > 0;
     }
 
     public int errorCount() {
-        return (int) items.stream().filter(Diagnostic::isError).count();
+        return countErrors(items);
+    }
+
+    /** How many of the diagnostics are errors (the others are warnings). */
+    public static int countErrors(List<Diagnostic> diagnostics) {
+        int errors = 0;
+        for (Diagnostic diagnostic : diagnostics) {
+            if (diagnostic.isError()) {
+                errors++;
+            }
+        }
+        return errors;
     }
 
     /** The messages in source order. */
     public List<Diagnostic> all() {
         List<Diagnostic> sorted = new ArrayList<>(items);
+        // Sort by position. The "(a, b) -> ..." part is a lambda: a small function that tells
+        // sort() which of two diagnostics comes first.
         sorted.sort((a, b) -> Integer.compare(a.range().start(), b.range().start()));
         return Collections.unmodifiableList(sorted);
     }

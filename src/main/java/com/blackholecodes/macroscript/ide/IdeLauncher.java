@@ -38,7 +38,9 @@ public final class IdeLauncher {
         Optional<Path> project = args.length > 0 && Files.isDirectory(Path.of(args[0]))
                 ? Optional.of(Path.of(args[0]))
                 : Optional.empty();
-        project.ifPresent(folder -> Log.info("Project folder from the command line: " + folder));
+        if (project.isPresent()) {
+            Log.info("Project folder from the command line: " + project.get());
+        }
         Runtime.getRuntime().addShutdownHook(new Thread(() -> Log.info("Java is shutting down"), "shutdown log"));
 
         // Start AWT on this thread first. On Linux, AWT names the app's windows after the

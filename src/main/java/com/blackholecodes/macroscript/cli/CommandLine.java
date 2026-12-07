@@ -49,14 +49,14 @@ public final class CommandLine {
     /** Runs a command and returns the process exit code. */
     public int run(String[] args) {
         try {
-            return switch (args[0]) {
-                case "compile" -> compile(args);
-                case "decompile" -> decompile(args);
-                default -> {
-                    out.println(USAGE);
-                    yield 0;
-                }
-            };
+            if (args[0].equals("compile")) {
+                return compile(args);
+            }
+            if (args[0].equals("decompile")) {
+                return decompile(args);
+            }
+            out.println(USAGE);
+            return 0;
         } catch (IllegalArgumentException e) {
             err.println(e.getMessage());
             err.println(USAGE);
@@ -94,8 +94,12 @@ public final class CommandLine {
         for (Path input : parsed.inputs()) {
             Path folder = parsed.outputFolder().orElse(parent(input));
             BuildService.DecompileOutcome outcome = builds.decompile(input, folder);
-            outcome.warnings().forEach(w -> err.println("warning: " + w));
-            outcome.files().forEach(f -> out.println("Wrote " + f));
+            for (String warning : outcome.warnings()) {
+                err.println("warning: " + warning);
+            }
+            for (Path file : outcome.files()) {
+                out.println("Wrote " + file);
+            }
         }
         return 0;
     }

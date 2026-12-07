@@ -75,14 +75,21 @@ public final class Compiler {
         List<ObjectNode> blocks = linker.exportedBlocks();
         if (!blocks.isEmpty()) {
             ArrayNode exported = macro.putArray("exportedActionBlocks");
-            blocks.forEach(exported::add);
+            for (ObjectNode block : blocks) {
+                exported.add(block);
+            }
         }
 
         List<Diagnostic> all = new ArrayList<>();
-        diagnostics.all().forEach(d -> all.add(d.inFile(unit.path())));
+        for (Diagnostic diagnostic : diagnostics.all()) {
+            all.add(diagnostic.inFile(unit.path()));
+        }
         all.addAll(linker.blockDiagnostics());
-        boolean failed = all.stream().anyMatch(Diagnostic::isError);
-        return new CompileResult(failed ? null : wrap(macro), List.copyOf(all));
+        CompileResult result = new CompileResult(null, List.copyOf(all));
+        if (result.hasErrors()) {
+            return result; // no output when there is an error
+        }
+        return new CompileResult(wrap(macro), List.copyOf(all));
     }
 
     /** Compiles text that calls no action blocks. */
@@ -112,7 +119,12 @@ public final class Compiler {
     public record CompileResult(ObjectNode output, List<Diagnostic> diagnostics) {
 
         public boolean hasErrors() {
-            return diagnostics.stream().anyMatch(Diagnostic::isError);
+            for (Diagnostic diagnostic : diagnostics) {
+                if (diagnostic.isError()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** The output as indented JSON text. */
@@ -192,8 +204,11 @@ public final class Compiler {
                     if (Header.of(unit, 0, 0).isBlockNamed(name)) {
                         return Optional.of(unit);
                     }
-                } else if (headerOnDisk(file).map(header -> header.isBlockNamed(name)).orElse(false)) {
-                    return readFromDisk(file);
+                } else {
+                    Optional<Header> header = headerOnDisk(file);
+                    if (header.isPresent() && header.get().isBlockNamed(name)) {
+                        return readFromDisk(file);
+                    }
                 }
             }
             return Optional.empty();

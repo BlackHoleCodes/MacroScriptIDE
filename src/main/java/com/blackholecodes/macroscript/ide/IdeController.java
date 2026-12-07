@@ -27,6 +27,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingWorker;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.Desktop;
+import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -71,7 +72,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         this.settings = settings;
         this.freezeReporter = freezeReporter;
         window.setJMenuBar(new MenuBarBuilder(this).build());
-        settings.windowBounds().ifPresent(window::setBounds);
+        Optional<Rectangle> bounds = settings.windowBounds();
+        if (bounds.isPresent()) {
+            window.setBounds(bounds.get());
+        }
         window.addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent e) {
@@ -98,31 +102,41 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         try (Log.Step step = Log.step("Showing the window")) {
             window.setVisible(true);
         }
-        projectFolder.ifPresentOrElse(this::openProject, () -> Log.info("No project to reopen"));
+        if (projectFolder.isPresent()) {
+            openProject(projectFolder.get());
+        } else {
+            Log.info("No project to reopen");
+        }
     }
 
     // ----- projects ----------------------------------------------------------------------
 
     void newProject() {
-        chooseFolder("New Project: choose or create an empty folder").ifPresent(folder -> {
-            try {
-                Files.createDirectories(folder);
-                boolean empty;
-                try (Stream<Path> entries = Files.list(folder)) {
-                    empty = entries.findAny().isEmpty();
-                }
-                openProject(folder);
-                if (empty) {
-                    createFile(folder, "My Macro", false);
-                }
-            } catch (IOException e) {
-                showError("The project could not be created", e);
+        Optional<Path> chosen = chooseFolder("New Project: choose or create an empty folder");
+        if (chosen.isEmpty()) {
+            return; // cancelled
+        }
+        Path folder = chosen.get();
+        try {
+            Files.createDirectories(folder);
+            boolean empty;
+            try (Stream<Path> entries = Files.list(folder)) {
+                empty = entries.findAny().isEmpty();
             }
-        });
+            openProject(folder);
+            if (empty) {
+                createFile(folder, "My Macro", false);
+            }
+        } catch (IOException e) {
+            showError("The project could not be created", e);
+        }
     }
 
     void openProjectDialog() {
-        chooseFolder("Open Project").ifPresent(this::openProject);
+        Optional<Path> folder = chooseFolder("Open Project");
+        if (folder.isPresent()) {
+            openProject(folder.get());
+        }
     }
 
     void openProject(Path folder) {
@@ -295,7 +309,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     }
 
     void save() {
-        tabs.current().ifPresent(this::save);
+        Optional<EditorTab> tab = tabs.current();
+        if (tab.isPresent()) {
+            save(tab.get());
+        }
     }
 
     /** Saves a tab. Returns false when the file was not saved. */
@@ -314,7 +331,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     }
 
     void saveAs() {
-        tabs.current().ifPresent(this::saveAs);
+        Optional<EditorTab> tab = tabs.current();
+        if (tab.isPresent()) {
+            saveAs(tab.get());
+        }
     }
 
     private boolean saveAs(EditorTab tab) {
@@ -352,7 +372,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     }
 
     void closeTab() {
-        tabs.current().ifPresent(tabs::close);
+        Optional<EditorTab> tab = tabs.current();
+        if (tab.isPresent()) {
+            tabs.close(tab.get());
+        }
     }
 
     private boolean confirmCloseDirty(EditorTab tab) {
@@ -497,10 +520,16 @@ final class IdeController implements ProjectView.Listener, EditorServices {
             BuildService.DecompileOutcome outcome = builds.decompile(exportFile, target);
             buildOutput.clear();
             window.showBuildOutput();
-            outcome.files().forEach(file -> buildOutput.println("Decompiled to " + file));
-            outcome.warnings().forEach(warning -> buildOutput.println("Note: " + warning));
+            for (Path file : outcome.files()) {
+                buildOutput.println("Decompiled to " + file);
+            }
+            for (String warning : outcome.warnings()) {
+                buildOutput.println("Note: " + warning);
+            }
             projectView.refresh();
-            outcome.files().forEach(this::openFile);
+            for (Path file : outcome.files()) {
+                openFile(file);
+            }
         } catch (IOException e) {
             showError("The file could not be read", e);
         } catch (IllegalArgumentException e) {
@@ -547,11 +576,17 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     void changeFontSize(int delta) {
         int size = Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, settings.fontSize() + delta));
         settings.setFontSize(size);
-        tabs.tabs().forEach(tab -> tab.setFontSize(size));
+        for (EditorTab tab : tabs.tabs()) {
+            tab.setFontSize(size);
+        }
     }
 
     RSyntaxTextArea currentTextArea() {
-        return tabs.current().map(EditorTab::textArea).orElse(null);
+        Optional<EditorTab> tab = tabs.current();
+        if (tab.isEmpty()) {
+            return null;
+        }
+        return tab.get().textArea();
     }
 
     void openReference() {
@@ -625,8 +660,13 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     private void currentTabChanged() {
         Optional<EditorTab> current = tabs.current();
         window.showEditors(current.isPresent());
-        showProblems(current.map(EditorTab::diagnostics).orElse(List.of()));
-        current.ifPresentOrElse(tab -> updateCaret(tab.textArea()), statusBar::clearPosition);
+        if (current.isPresent()) {
+            showProblems(current.get().diagnostics());
+            updateCaret(current.get().textArea());
+        } else {
+            showProblems(List.of());
+            statusBar.clearPosition();
+        }
     }
 
     private void updateCaret(RSyntaxTextArea textArea) {
@@ -643,9 +683,13 @@ final class IdeController implements ProjectView.Listener, EditorServices {
             openFile(diagnostic.file());
         }
         // If the file could not be opened, another file is showing: do not move its caret.
-        tabs.current()
-                .filter(tab -> diagnostic.file() == null || diagnostic.file().equals(tab.file()))
-                .ifPresent(tab -> tab.goTo(diagnostic.range().start()));
+        Optional<EditorTab> tab = tabs.current();
+        if (tab.isEmpty()) {
+            return;
+        }
+        if (diagnostic.file() == null || diagnostic.file().equals(tab.get().file())) {
+            tab.get().goTo(diagnostic.range().start());
+        }
     }
 
     private Optional<Path> chooseFolder(String title) {

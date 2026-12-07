@@ -66,10 +66,15 @@ public final class CommandEmitter {
 
     /** Compiles a call to a new item. Returns empty after an error was reported. */
     public Optional<ObjectNode> compileCall(CommandCategory category, Expr.Call call) {
-        return lookup(category, call).flatMap(spec -> {
-            ObjectNode item = Items.create(spec.classType());
-            return writeArguments(spec, call, item) ? Optional.of(item) : Optional.empty();
-        });
+        Optional<CommandSpec> spec = lookup(category, call);
+        if (spec.isEmpty()) {
+            return Optional.empty();
+        }
+        ObjectNode item = Items.create(spec.get().classType());
+        if (!writeArguments(spec.get(), call, item)) {
+            return Optional.empty();
+        }
+        return Optional.of(item);
     }
 
     /**
@@ -246,7 +251,7 @@ public final class CommandEmitter {
         if (param.constants().isEmpty() || param.constants().size() > 8) {
             return "";
         }
-        return " Use one of: " + String.join(", ", param.constants().stream().map(ConstantSpec::name).toList()) + ".";
+        return " Use one of: " + String.join(", ", param.constantNames()) + ".";
     }
 
     /**
@@ -390,7 +395,7 @@ public final class CommandEmitter {
          */
         public Optional<ObjectNode> raw(Expr.Call call) {
             List<Expr.Argument> args = call.arguments();
-            if (args.isEmpty() || args.size() > 2 || args.stream().anyMatch(a -> a.name() != null)
+            if (args.isEmpty() || args.size() > 2 || hasNamedArgument(args)
                     || !(args.get(0).value() instanceof Expr.StringLiteral className) || className.hasInterpolation()
                     || (args.size() == 2 && !(args.get(1).value() instanceof Expr.ObjectLiteral))) {
                 compilation.error(call.range(), "raw needs a class type and an object: raw(\"SomeAction\", {\"m_field\": 1}).");
@@ -415,27 +420,36 @@ public final class CommandEmitter {
             CommandSpec pause = compilation.mapping().command(CommandCategory.ACTION, PAUSE_ACTION).orElseThrow();
             ObjectNode item = Items.create(pause.classType());
             List<Expr.Argument> args = call.arguments();
-            if (args.isEmpty() || args.size() > 2 || args.stream().anyMatch(a -> a.name() != null)) {
+            if (args.isEmpty() || args.size() > 2 || hasNamedArgument(args)) {
                 compilation.error(call.range(), "wait needs a duration, for example wait(2s), or a variable and a unit: "
                         + "wait(count, MINUTES).");
                 return Optional.empty();
             }
             Expr amount = args.get(0).value();
-            switch (amount) {
-                case Expr.DurationLiteral duration when args.size() == 1 -> {
-                    item.put("m_delayInSeconds", duration.millis() / 1000);
-                    if (duration.millis() % 1000 != 0) {
-                        item.put("m_delayInMilliSeconds", duration.millis() % 1000);
-                    }
+            if (args.size() == 1 && amount instanceof Expr.DurationLiteral duration) {
+                item.put("m_delayInSeconds", duration.millis() / 1000);
+                if (duration.millis() % 1000 != 0) {
+                    item.put("m_delayInMilliSeconds", duration.millis() % 1000);
                 }
-                case Expr.IntLiteral seconds when args.size() == 1 -> item.put("m_delayInSeconds", seconds.value());
-                default -> {
-                    if (!waitForVariable(pause, item, amount, args.size() == 2 ? args.get(1).value() : null)) {
-                        return Optional.empty();
-                    }
+            } else if (args.size() == 1 && amount instanceof Expr.IntLiteral seconds) {
+                item.put("m_delayInSeconds", seconds.value());
+            } else {
+                // wait(count) or wait(count, MINUTES): the time is in a variable.
+                Expr unit = args.size() == 2 ? args.get(1).value() : null;
+                if (!waitForVariable(pause, item, amount, unit)) {
+                    return Optional.empty();
                 }
             }
             return Optional.of(item);
+        }
+
+        private static boolean hasNamedArgument(List<Expr.Argument> arguments) {
+            for (Expr.Argument argument : arguments) {
+                if (argument.name() != null) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private boolean waitForVariable(CommandSpec pause, ObjectNode item, Expr variableExpr, Expr unitExpr) {
@@ -449,7 +463,7 @@ public final class CommandEmitter {
                 Optional<ConstantSpec> constant = unitExpr instanceof Expr.Name name ? unitParam.constant(name.name()) : Optional.empty();
                 if (constant.isEmpty()) {
                     compilation.error(unitExpr.range(), "The unit must be one of: "
-                            + String.join(", ", unitParam.constants().stream().map(ConstantSpec::name).toList()) + ".");
+                            + String.join(", ", unitParam.constantNames()) + ".");
                     return false;
                 }
                 unit = constant.get().value().asInt();
@@ -508,7 +522,12 @@ public final class CommandEmitter {
         }
 
         private static boolean hasArgument(Expr.Call call, String name) {
-            return call.arguments().stream().anyMatch(a -> name.equals(a.name()));
+            for (Expr.Argument argument : call.arguments()) {
+                if (name.equals(argument.name())) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -537,7 +556,11 @@ public final class CommandEmitter {
 
         /** A sentence such as " Did you mean 'setWifi'?" or an empty string. */
         public static String didYouMean(String typed, Collection<String> candidates) {
-            return closest(typed, candidates).map(name -> " Did you mean '" + name + "'?").orElse("");
+            Optional<String> closest = closest(typed, candidates);
+            if (closest.isEmpty()) {
+                return "";
+            }
+            return " Did you mean '" + closest.get() + "'?";
         }
 
         /** Levenshtein edit distance. */

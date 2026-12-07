@@ -48,18 +48,32 @@ public record CommandSpec(
     }
 
     public Optional<ParamSpec> paramByJsonField(String jsonField) {
-        return params.stream().filter(p -> jsonField.equals(p.jsonField())).findFirst();
+        for (ParamSpec param : params) {
+            if (jsonField.equals(param.jsonField())) {
+                return Optional.of(param);
+            }
+        }
+        return Optional.empty();
     }
 
     /** The parameter that can be given without a name, if the command has one. */
     public Optional<ParamSpec> positionalParam() {
-        return params.stream().filter(ParamSpec::positional).findFirst();
+        for (ParamSpec param : params) {
+            if (param.positional()) {
+                return Optional.of(param);
+            }
+        }
+        return Optional.empty();
     }
 
     /** The names of all arguments a user can write, including aliases. */
     public List<String> argumentNames() {
         List<String> names = new java.util.ArrayList<>();
-        params.stream().filter(ParamSpec::isWrittenByUser).map(ParamSpec::name).forEach(names::add);
+        for (ParamSpec param : params) {
+            if (param.isWrittenByUser()) {
+                names.add(param.name());
+            }
+        }
         names.addAll(paramAliases.keySet());
         return names;
     }

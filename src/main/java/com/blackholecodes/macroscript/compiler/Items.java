@@ -65,7 +65,9 @@ public final class Items {
 
         public ArrayNode toJson() {
             ArrayNode array = JsonNodeFactory.instance.arrayNode();
-            items.forEach(array::add);
+            for (ObjectNode item : items) {
+                array.add(item);
+            }
             return array;
         }
     }
@@ -138,7 +140,9 @@ public final class Items {
 
         public static ArrayNode list(List<String> keys) {
             ArrayNode array = JsonNodeFactory.instance.arrayNode();
-            keys.forEach(array::add);
+            for (String key : keys) {
+                array.add(key);
+            }
             return array;
         }
 

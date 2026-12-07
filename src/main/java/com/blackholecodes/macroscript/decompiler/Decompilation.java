@@ -84,8 +84,10 @@ public final class Decompilation {
         StringBuilder suffix = new StringBuilder();
         for (JsonNode key : list) {
             Optional<String> source = magicText.keySource(key.asText());
-            suffix.append('[').append(source.orElseThrow(
-                    () -> new UnrepresentableException("The dictionary key " + key + " cannot be written."))).append(']');
+            if (source.isEmpty()) {
+                throw new UnrepresentableException("The dictionary key " + key + " cannot be written.");
+            }
+            suffix.append('[').append(source.get()).append(']');
         }
         return suffix.toString();
     }

@@ -78,7 +78,7 @@ final class ProjectView extends JPanel {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2 && !e.isPopupTrigger()) {
-                    selectedPath().filter(Files::isRegularFile).ifPresent(listener::openFile);
+                    openSelectedFile();
                 }
             }
 
@@ -96,7 +96,7 @@ final class ProjectView extends JPanel {
         tree.getActionMap().put("open", new javax.swing.AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                selectedPath().filter(Files::isRegularFile).ifPresent(listener::openFile);
+                openSelectedFile();
             }
         });
         add(new JScrollPane(tree), BorderLayout.CENTER);
@@ -131,9 +131,25 @@ final class ProjectView extends JPanel {
         // Parents first, so each folder's node exists when it is opened.
         expanded.sort(Comparator.comparingInt(Path::getNameCount));
         for (Path folder : expanded) {
-            find(root, folder).ifPresent(node -> tree.expandPath(new TreePath(node.getPath())));
+            Optional<FileNode> node = find(root, folder);
+            if (node.isPresent()) {
+                tree.expandPath(new TreePath(node.get().getPath()));
+            }
         }
-        selected.flatMap(path -> find(root, path)).ifPresent(node -> tree.setSelectionPath(new TreePath(node.getPath())));
+        if (selected.isPresent()) {
+            Optional<FileNode> node = find(root, selected.get());
+            if (node.isPresent()) {
+                tree.setSelectionPath(new TreePath(node.get().getPath()));
+            }
+        }
+    }
+
+    /** Opens the selected file in the editor (a folder is not opened). */
+    private void openSelectedFile() {
+        Optional<Path> selected = selectedPath();
+        if (selected.isPresent() && Files.isRegularFile(selected.get())) {
+            listener.openFile(selected.get());
+        }
     }
 
     /** The node of a path, if its folder is open (loaded). */
@@ -237,14 +253,32 @@ final class ProjectView extends JPanel {
 
     /** The visible entries of one folder: folders first, then files, by name. Hidden files are left out. */
     private static List<Path> listFolder(Path folder) {
+        List<Path> folders = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
         try (Stream<Path> entries = Files.list(folder)) {
-            return entries.filter(p -> !p.getFileName().toString().startsWith("."))
-                    .sorted(Comparator.comparing((Path p) -> !Files.isDirectory(p))
-                            .thenComparing(p -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT)))
-                    .toList();
+            for (Path entry : entries.toList()) {
+                if (entry.getFileName().toString().startsWith(".")) {
+                    continue; // hidden, for example .macroscript
+                }
+                if (Files.isDirectory(entry)) {
+                    folders.add(entry);
+                } else {
+                    files.add(entry);
+                }
+            }
         } catch (IOException e) {
             return List.of();
         }
+        sortByName(folders);
+        sortByName(files);
+        List<Path> sorted = new ArrayList<>(folders);
+        sorted.addAll(files);
+        return sorted;
+    }
+
+    /** Sorts paths by file name, ignoring upper and lower case. */
+    private static void sortByName(List<Path> paths) {
+        paths.sort((a, b) -> a.getFileName().toString().compareToIgnoreCase(b.getFileName().toString()));
     }
 
     private void showMenu(MouseEvent e) {

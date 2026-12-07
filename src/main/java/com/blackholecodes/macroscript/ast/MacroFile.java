@@ -19,7 +19,12 @@ public record MacroFile(List<Annotation> annotations,
                         Block<Stmt> actions) {
 
     public Optional<Annotation> annotation(String name) {
-        return annotations.stream().filter(a -> a.name().equals(name)).findFirst();
+        for (Annotation annotation : annotations) {
+            if (annotation.name().equals(name)) {
+                return Optional.of(annotation);
+            }
+        }
+        return Optional.empty();
     }
 
     /** True when the file has {@code @actionBlock}. */
@@ -29,10 +34,11 @@ public record MacroFile(List<Annotation> annotations,
 
     /** The text of {@code @name("...")}, if the file has one with a plain string. */
     public Optional<String> declaredName() {
-        return annotation("name")
-                .map(Annotation::argument)
-                .filter(arg -> arg instanceof Expr.StringLiteral)
-                .flatMap(arg -> ((Expr.StringLiteral) arg).plainText());
+        Optional<Annotation> name = annotation("name");
+        if (name.isPresent() && name.get().argument() instanceof Expr.StringLiteral string) {
+            return string.plainText();
+        }
+        return Optional.empty();
     }
 
     public List<Declaration> declarations() {
