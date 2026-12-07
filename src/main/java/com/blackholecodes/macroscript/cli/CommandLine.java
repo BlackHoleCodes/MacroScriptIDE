@@ -1,8 +1,8 @@
 package com.blackholecodes.macroscript.cli;
 
-import com.blackholecodes.macroscript.build.BuildResult;
+import com.blackholecodes.macroscript.build.BuildService.BuildResult;
 import com.blackholecodes.macroscript.build.BuildService;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
 
 import java.io.IOException;
 import java.io.PrintStream;

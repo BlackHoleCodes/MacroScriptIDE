@@ -1,7 +1,9 @@
 package com.blackholecodes.macroscript.decompiler;
 
 import com.blackholecodes.macroscript.ast.VarType;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.decompiler.Decompilation.UnrepresentableException;
+import com.blackholecodes.macroscript.decompiler.SourceWriter.JsonSource;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayList;

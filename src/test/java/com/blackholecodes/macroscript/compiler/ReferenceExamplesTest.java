@@ -1,6 +1,8 @@
 package com.blackholecodes.macroscript.compiler;
 
 import com.blackholecodes.macroscript.TestSupport;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Items.JsonText;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 

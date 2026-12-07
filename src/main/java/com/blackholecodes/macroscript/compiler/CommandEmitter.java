@@ -1,26 +1,37 @@
 package com.blackholecodes.macroscript.compiler;
 
 import com.blackholecodes.macroscript.ast.Expr;
-import com.blackholecodes.macroscript.kinds.ArgumentContext;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.compiler.Compilation.Reference;
+import com.blackholecodes.macroscript.compiler.Items.DictionaryKeys;
+import com.blackholecodes.macroscript.compiler.Items.JsonPaths;
+import com.blackholecodes.macroscript.kinds.ParamKinds.ArgumentContext;
+import com.blackholecodes.macroscript.kinds.ParamKinds.JsonValues;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandStatus;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
-import com.blackholecodes.macroscript.mapping.CommandStatus;
-import com.blackholecodes.macroscript.mapping.ConstantSpec;
-import com.blackholecodes.macroscript.mapping.ParamKind;
+import com.blackholecodes.macroscript.mapping.ParamSpec.ConstantSpec;
+import com.blackholecodes.macroscript.mapping.ParamSpec.ParamKind;
 import com.blackholecodes.macroscript.mapping.ParamSpec;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Compiles a call of a mapped command, for example {@code setWifi(TURN_ON)}, into one
  * MacroDroid item. The mapping file decides the class type, the argument names, which
  * arguments are required and the JSON field of each one.
+ *
+ * <p>Also in this file: {@link ParamCondition}, {@link HelperCalls}, {@link Suggestions}.
  */
 public final class CommandEmitter {
 
@@ -239,5 +250,317 @@ public final class CommandEmitter {
             return "";
         }
         return " Use one of: " + String.join(", ", param.constants().stream().map(ConstantSpec::name).toList()) + ".";
+    }
+
+    /**
+     * Evaluates the {@code requiredWhen} and {@code usedWhen} conditions of the mapping file,
+     * for example {@code "m_option=1"}, {@code "m_btState=2 or m_btState=3"} or
+     * {@code "m_useVariable && !useUri"}.
+     *
+     * <p>Some conditions in the mapping are written in words ("m_intRandom && integer type").
+     * Those cannot be evaluated, and the result is then empty, so the compiler does not enforce
+     * them.
+     */
+    public static final class ParamCondition {
+
+        private static final Pattern OR = Pattern.compile("\\s*(\\|\\||\\bor\\b|,)\\s*");
+        private static final Pattern AND = Pattern.compile("\\s*(&&|\\band\\b)\\s*");
+        private static final Pattern COMPARISON = Pattern.compile("([A-Za-z_][\\w.]*)\\s*(!=|=)\\s*(\\S+)");
+        private static final Pattern FLAG = Pattern.compile("(!?)\\s*([A-Za-z_][\\w.]*)");
+
+        private ParamCondition() {
+        }
+
+        /**
+         * @param condition the condition text from the mapping
+         * @param command   the command, used to find the parameters the condition names
+         * @param valueOf   gives the current JSON value of a parameter, or null when it has none
+         * @return the result, or empty when the condition cannot be evaluated
+         */
+        public static Optional<Boolean> evaluate(String condition, CommandSpec command, Function<ParamSpec, JsonNode> valueOf) {
+            if (condition == null || condition.isBlank()) {
+                return Optional.empty();
+            }
+            boolean any = false;
+            for (String alternative : OR.split(condition.trim())) {
+                boolean all = true;
+                for (String term : AND.split(alternative.trim())) {
+                    Optional<Boolean> result = evaluateTerm(term.trim(), command, valueOf);
+                    if (result.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    all &= result.get();
+                }
+                any |= all;
+            }
+            return Optional.of(any);
+        }
+
+        private static Optional<Boolean> evaluateTerm(String term, CommandSpec command, Function<ParamSpec, JsonNode> valueOf) {
+            Matcher comparison = COMPARISON.matcher(term);
+            if (comparison.matches()) {
+                Optional<ParamSpec> param = find(command, comparison.group(1));
+                if (param.isEmpty()) {
+                    return Optional.empty();
+                }
+                JsonNode actual = valueOf.apply(param.get());
+                boolean equal = false;
+                for (String expected : comparison.group(3).split("\\|")) {
+                    equal |= matches(param.get(), actual, expected);
+                }
+                return Optional.of(comparison.group(2).equals("=") == equal);
+            }
+            Matcher flag = FLAG.matcher(term);
+            if (flag.matches()) {
+                Optional<ParamSpec> param = find(command, flag.group(2));
+                if (param.isEmpty()) {
+                    return Optional.empty();
+                }
+                JsonNode actual = valueOf.apply(param.get());
+                boolean set = actual != null && !actual.isNull() && (!actual.isBoolean() || actual.booleanValue());
+                return Optional.of(flag.group(1).isEmpty() == set);
+            }
+            return Optional.empty();
+        }
+
+        private static boolean matches(ParamSpec param, JsonNode actual, String expected) {
+            if (expected.equals("null")) {
+                return actual == null || actual.isNull();
+            }
+            if (actual == null || actual.isNull()) {
+                return false;
+            }
+            Optional<ConstantSpec> constant = param.constant(expected);
+            if (constant.isPresent()) {
+                return constant.get().value().equals(actual);
+            }
+            if (actual.isBoolean()) {
+                return expected.equals(Boolean.toString(actual.booleanValue()));
+            }
+            if (actual.isNumber()) {
+                try {
+                    return Double.parseDouble(expected) == actual.doubleValue();
+                } catch (NumberFormatException e) {
+                    return false;
+                }
+            }
+            return expected.equals(actual.asText());
+        }
+
+        /** Finds a parameter by MacroScript name or JSON field, with or without the m_ prefix. */
+        private static Optional<ParamSpec> find(CommandSpec command, String name) {
+            String bare = name.startsWith("m_") ? name.substring(2) : name;
+            for (ParamSpec param : command.params()) {
+                if (name.equals(param.jsonField()) || name.equals(param.name()) || bare.equals(param.name())
+                        || ("m_" + bare).equals(param.jsonField())) {
+                    return Optional.of(param);
+                }
+            }
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The built-in helpers that are shorter forms of mapped commands: {@code wait},
+     * {@code waitFor}, {@code confirm} and {@code raw}. {@code callBlock} is in
+     * {@link ActionBlockLinker}; {@code random} and {@code prompt} are in {@link AssignmentCompiler}.
+     */
+    public static final class HelperCalls {
+
+        /** waitFor argument names and the waitUntilTrigger parameters they set. */
+        private static final Map<String, String> WAIT_FOR_ARGUMENTS = Map.of(
+                "timeout", "timeoutSeconds",
+                "result", "booleanVariableName");
+
+        /** confirm argument names and the ifConfirmedThen parameters they set. */
+        private static final Map<String, String> CONFIRM_ARGUMENTS = Map.of(
+                "yes", "positiveText",
+                "no", "negativeText",
+                "timeout", "timeoutSeconds",
+                "quitOnBack", "quitOnBackPressed");
+
+        private static final String PAUSE_ACTION = "pause";
+
+        private final Compilation compilation;
+
+        HelperCalls(Compilation compilation) {
+            this.compilation = compilation;
+        }
+
+        /**
+         * {@code raw("ClassName", {fields})}: an item with the given class type and fields,
+         * with no checks. It works in all three blocks.
+         */
+        public Optional<ObjectNode> raw(Expr.Call call) {
+            List<Expr.Argument> args = call.arguments();
+            if (args.isEmpty() || args.size() > 2 || args.stream().anyMatch(a -> a.name() != null)
+                    || !(args.get(0).value() instanceof Expr.StringLiteral className) || className.hasInterpolation()
+                    || (args.size() == 2 && !(args.get(1).value() instanceof Expr.ObjectLiteral))) {
+                compilation.error(call.range(), "raw needs a class type and an object: raw(\"SomeAction\", {\"m_field\": 1}).");
+                return Optional.empty();
+            }
+            ObjectNode item = Items.create(className.plainText().orElseThrow());
+            if (args.size() == 2) {
+                Optional<JsonNode> fields = JsonValues.convert(compilation, args.get(1).value(), true);
+                if (fields.isEmpty()) {
+                    return Optional.empty();
+                }
+                item.setAll((ObjectNode) fields.get());
+            }
+            return Optional.of(item);
+        }
+
+        /**
+         * {@code wait(2s)}, {@code wait(1500ms)}, {@code wait(5)} (seconds) or
+         * {@code wait(count, MINUTES)} with an int variable.
+         */
+        Optional<ObjectNode> wait(Expr.Call call) {
+            CommandSpec pause = compilation.mapping().command(CommandCategory.ACTION, PAUSE_ACTION).orElseThrow();
+            ObjectNode item = Items.create(pause.classType());
+            List<Expr.Argument> args = call.arguments();
+            if (args.isEmpty() || args.size() > 2 || args.stream().anyMatch(a -> a.name() != null)) {
+                compilation.error(call.range(), "wait needs a duration, for example wait(2s), or a variable and a unit: "
+                        + "wait(count, MINUTES).");
+                return Optional.empty();
+            }
+            Expr amount = args.get(0).value();
+            switch (amount) {
+                case Expr.DurationLiteral duration when args.size() == 1 -> {
+                    item.put("m_delayInSeconds", duration.millis() / 1000);
+                    if (duration.millis() % 1000 != 0) {
+                        item.put("m_delayInMilliSeconds", duration.millis() % 1000);
+                    }
+                }
+                case Expr.IntLiteral seconds when args.size() == 1 -> item.put("m_delayInSeconds", seconds.value());
+                default -> {
+                    if (!waitForVariable(pause, item, amount, args.size() == 2 ? args.get(1).value() : null)) {
+                        return Optional.empty();
+                    }
+                }
+            }
+            return Optional.of(item);
+        }
+
+        private boolean waitForVariable(CommandSpec pause, ObjectNode item, Expr variableExpr, Expr unitExpr) {
+            Optional<Reference.Variable> variable = compilation.references().resolveVariable(variableExpr);
+            if (variable.isEmpty()) {
+                return false;
+            }
+            ParamSpec unitParam = pause.param("unitForVariables").orElseThrow();
+            int unit = 0;
+            if (unitExpr != null) {
+                Optional<ConstantSpec> constant = unitExpr instanceof Expr.Name name ? unitParam.constant(name.name()) : Optional.empty();
+                if (constant.isEmpty()) {
+                    compilation.error(unitExpr.range(), "The unit must be one of: "
+                            + String.join(", ", unitParam.constants().stream().map(ConstantSpec::name).toList()) + ".");
+                    return false;
+                }
+                unit = constant.get().value().asInt();
+            }
+            item.set("m_variable", variable.get().symbol().toReference());
+            if (variable.get().isEntry()) {
+                Optional<List<String>> keys = DictionaryKeys.render(compilation, variable.get().keys());
+                if (keys.isEmpty()) {
+                    return false;
+                }
+                item.set("varDictionaryKeys", DictionaryKeys.keysObject(keys.get()));
+            }
+            item.put("unitForVariables", unit);
+            return true;
+        }
+
+        /** {@code waitFor(trigger(...), timeout: 30s, continueOnTimeout: false, result: ok)}. */
+        Optional<ObjectNode> waitFor(Expr.Call call) {
+            CommandSpec spec = compilation.mapping().command(CommandCategory.ACTION, "waitUntilTrigger").orElseThrow();
+            ObjectNode item = Items.create(spec.classType());
+            if (!compilation.commands().writeArguments(spec, rename(call, WAIT_FOR_ARGUMENTS), item)) {
+                return Optional.empty();
+            }
+            if (hasArgument(call, "timeout")) {
+                item.put("timeoutEnabled", true);
+            }
+            return Optional.of(item);
+        }
+
+        /**
+         * The item that opens an {@code if (confirm(...))} or {@code else if (confirm(...))}
+         * branch.
+         *
+         * @param commandName ifConfirmedThen or elseIfConfirmedThen
+         */
+        Optional<ObjectNode> confirm(Expr.Call call, String commandName) {
+            CommandSpec spec = compilation.mapping().command(CommandCategory.ACTION, commandName).orElseThrow();
+            ObjectNode item = Items.create(spec.classType());
+            if (!compilation.commands().writeArguments(spec, rename(call, CONFIRM_ARGUMENTS), item)) {
+                return Optional.empty();
+            }
+            if (hasArgument(call, "timeout")) {
+                item.put("cancelAfterTimeout", true);
+            }
+            return Optional.of(item);
+        }
+
+        /** A copy of the call with helper argument names changed to the command's names. */
+        static Expr.Call rename(Expr.Call call, Map<String, String> renames) {
+            List<Expr.Argument> renamed = new ArrayList<>();
+            for (Expr.Argument argument : call.arguments()) {
+                String name = argument.name() == null ? null : renames.getOrDefault(argument.name(), argument.name());
+                renamed.add(new Expr.Argument(name, argument.value(), argument.range()));
+            }
+            return new Expr.Call(call.name(), List.copyOf(renamed), call.nameRange(), call.range());
+        }
+
+        private static boolean hasArgument(Expr.Call call, String name) {
+            return call.arguments().stream().anyMatch(a -> name.equals(a.name()));
+        }
+    }
+
+    /** Finds the closest known name to a misspelled one, for "did you mean" messages. */
+    public static final class Suggestions {
+
+        private static final int MAX_DISTANCE = 3;
+
+        private Suggestions() {
+        }
+
+        public static Optional<String> closest(String typed, Collection<String> candidates) {
+            String best = null;
+            int bestDistance = Integer.MAX_VALUE;
+            String lowerTyped = typed.toLowerCase(Locale.ROOT);
+            for (String candidate : candidates) {
+                int distance = distance(lowerTyped, candidate.toLowerCase(Locale.ROOT));
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = candidate;
+                }
+            }
+            int limit = Math.min(MAX_DISTANCE, Math.max(1, typed.length() / 2));
+            return bestDistance <= limit ? Optional.of(best) : Optional.empty();
+        }
+
+        /** A sentence such as " Did you mean 'setWifi'?" or an empty string. */
+        public static String didYouMean(String typed, Collection<String> candidates) {
+            return closest(typed, candidates).map(name -> " Did you mean '" + name + "'?").orElse("");
+        }
+
+        /** Levenshtein edit distance. */
+        static int distance(String a, String b) {
+            int[] previous = new int[b.length() + 1];
+            int[] current = new int[b.length() + 1];
+            for (int j = 0; j <= b.length(); j++) {
+                previous[j] = j;
+            }
+            for (int i = 1; i <= a.length(); i++) {
+                current[0] = i;
+                for (int j = 1; j <= b.length(); j++) {
+                    int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                    current[j] = Math.min(Math.min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+                }
+                int[] swap = previous;
+                previous = current;
+                current = swap;
+            }
+            return previous[b.length()];
+        }
     }
 }

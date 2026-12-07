@@ -1,21 +1,23 @@
 package com.blackholecodes.macroscript.parser;
 
-import com.blackholecodes.macroscript.ast.Annotation;
-import com.blackholecodes.macroscript.ast.AssignOp;
-import com.blackholecodes.macroscript.ast.Block;
-import com.blackholecodes.macroscript.ast.ConstraintStatement;
-import com.blackholecodes.macroscript.ast.Declaration;
+import com.blackholecodes.macroscript.ast.Expr.Operator;
+import com.blackholecodes.macroscript.ast.Expr.StringPart;
 import com.blackholecodes.macroscript.ast.Expr;
-import com.blackholecodes.macroscript.ast.ItemMeta;
+import com.blackholecodes.macroscript.ast.MacroFile.Annotation;
+import com.blackholecodes.macroscript.ast.MacroFile.Block;
+import com.blackholecodes.macroscript.ast.MacroFile.ConstraintStatement;
+import com.blackholecodes.macroscript.ast.MacroFile.Declaration;
+import com.blackholecodes.macroscript.ast.MacroFile.ItemMeta;
+import com.blackholecodes.macroscript.ast.MacroFile.Modifier;
+import com.blackholecodes.macroscript.ast.MacroFile.TriggerStatement;
 import com.blackholecodes.macroscript.ast.MacroFile;
-import com.blackholecodes.macroscript.ast.Modifier;
-import com.blackholecodes.macroscript.ast.Operator;
+import com.blackholecodes.macroscript.ast.Stmt.AssignOp;
 import com.blackholecodes.macroscript.ast.Stmt;
-import com.blackholecodes.macroscript.ast.TriggerStatement;
 import com.blackholecodes.macroscript.ast.VarType;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.SourceRange;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
-import com.blackholecodes.macroscript.diagnostics.SourceRange;
 import com.blackholecodes.macroscript.parser.MacroScriptParser.*;
+import com.blackholecodes.macroscript.parser.SourceParser.SourceOrigin;
 import org.antlr.v4.runtime.BufferedTokenStream;
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.Token;
@@ -33,6 +35,8 @@ import java.util.regex.Pattern;
  *
  * <p>Parts of the tree that failed to parse are null in ANTLR. This class skips them, so a
  * file with a syntax error still gives a tree for the rest of the file.
+ *
+ * <p>Also in this file: {@link StringLiteralReader}.
  */
 final class AstBuilder {
 
@@ -422,5 +426,111 @@ final class AstBuilder {
             result.add(mapper.apply(item));
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * Reads the text of a string literal token: it resolves escapes and splits the text at each
+     * {@code ${...}} part. The text inside a {@code ${...}} part is parsed as an expression.
+     */
+    static final class StringLiteralReader {
+
+        private final Token token;
+        private final String text;
+        private final SourceOrigin origin;
+        private final Diagnostics diagnostics;
+        private final List<StringPart> parts = new ArrayList<>();
+        private final StringBuilder pendingText = new StringBuilder();
+
+        StringLiteralReader(Token token, SourceOrigin origin, Diagnostics diagnostics) {
+            this.token = token;
+            this.text = token.getText();
+            this.origin = origin;
+            this.diagnostics = diagnostics;
+        }
+
+        Expr.StringLiteral read() {
+            // The token text includes the quotes. Index 0 is the opening quote.
+            int end = text.length() - 1;
+            int i = 1;
+            while (i < end) {
+                char c = text.charAt(i);
+                if (c == '\\' && i + 1 < end) {
+                    readEscape(i);
+                    i += 2;
+                } else if (c == '$' && i + 1 < end && text.charAt(i + 1) == '{') {
+                    i = readInterpolation(i);
+                } else {
+                    pendingText.append(c);
+                    i++;
+                }
+            }
+            flushText();
+            return new Expr.StringLiteral(List.copyOf(parts), origin.range(token));
+        }
+
+        private void readEscape(int index) {
+            char escaped = text.charAt(index + 1);
+            switch (escaped) {
+                case '"', '\\', '$' -> pendingText.append(escaped);
+                case 'n' -> pendingText.append('\n');
+                case 't' -> pendingText.append('\t');
+                case '{' -> {
+                    flushText();
+                    parts.add(new StringPart.EscapedBrace());
+                }
+                default -> diagnostics.error(rangeAt(index, 2),
+                        "Unknown escape \\" + escaped + ". Use \\\", \\\\, \\n, \\t, \\$ or \\{.");
+            }
+        }
+
+        /** Reads a {@code ${...}} part that starts at the dollar sign and returns the index after it. */
+        private int readInterpolation(int dollarIndex) {
+            int contentStart = dollarIndex + 2;
+            int close = findClosingBrace(contentStart);
+            if (close < 0) {
+                diagnostics.error(rangeAt(dollarIndex, 2), "This ${ has no closing }. Write \\${ for a literal ${.");
+                pendingText.append("${");
+                return contentStart;
+            }
+            String content = text.substring(contentStart, close);
+            if (content.isBlank()) {
+                diagnostics.error(rangeAt(dollarIndex, close - dollarIndex + 1), "Write a variable name inside ${ }.");
+            } else {
+                Expr expression = SourceParser.parseInterpolation(content, origin.inside(token, contentStart), diagnostics);
+                if (expression != null) {
+                    flushText();
+                    parts.add(new StringPart.Interpolation(expression));
+                }
+            }
+            return close + 1;
+        }
+
+        /** Finds the brace that closes a ${ part. Quotes inside the part are skipped. */
+        private int findClosingBrace(int from) {
+            boolean inQuotes = false;
+            for (int i = from; i < text.length() - 1; i++) {
+                char c = text.charAt(i);
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    inQuotes = !inQuotes;
+                } else if (c == '}' && !inQuotes) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private void flushText() {
+            if (!pendingText.isEmpty()) {
+                parts.add(new StringPart.Text(pendingText.toString()));
+                pendingText.setLength(0);
+            }
+        }
+
+        private SourceRange rangeAt(int index, int length) {
+            SourceOrigin at = origin.inside(token, index);
+            return new SourceRange(at.offset(), at.offset() + length, at.line(), at.column());
+        }
     }
 }

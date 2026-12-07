@@ -1,7 +1,7 @@
 package com.blackholecodes.macroscript.ide;
 
-import com.blackholecodes.macroscript.ide.editor.Keywords;
-import com.blackholecodes.macroscript.mapping.MappingLoader;
+import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.Keywords;
+import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;

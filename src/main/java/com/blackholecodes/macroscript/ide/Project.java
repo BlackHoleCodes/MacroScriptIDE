@@ -12,6 +12,8 @@ import java.util.Properties;
 /**
  * A project: a folder on disk that holds {@code .ms} files. Like an IntelliJ project, it
  * keeps its own settings in a hidden folder, here {@code .macroscript/project.properties}.
+ *
+ * <p>Also in this file: {@link FileTemplates}.
  */
 public final class Project {
 
@@ -91,5 +93,52 @@ public final class Project {
 
     private Path settingsFile() {
         return root.resolve(SETTINGS_FOLDER).resolve(SETTINGS_FILE);
+    }
+
+    /** The text of new files. */
+    static final class FileTemplates {
+
+        private FileTemplates() {
+        }
+
+        static String macro(String name) {
+            return """
+                    @name("%s")
+                    @description("What the macro does")
+
+                    variables {
+                    }
+
+                    triggers {
+                        manual();
+                    }
+
+                    actions {
+                        toast("Hello from %s");
+                    }
+                    """.formatted(escape(name), escape(name));
+        }
+
+        static String actionBlock(String name) {
+            return """
+                    @actionBlock
+                    @name("%s")
+                    @description("What the action block does")
+
+                    variables {
+                        in string message = "Hello";
+                        out bool done;
+                    }
+
+                    actions {
+                        toast(message);
+                        done = true;
+                    }
+                    """.formatted(escape(name));
+        }
+
+        private static String escape(String text) {
+            return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$");
+        }
     }
 }

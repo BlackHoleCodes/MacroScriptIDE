@@ -1,15 +1,24 @@
 package com.blackholecodes.macroscript.ide;
 
 import com.blackholecodes.macroscript.Log;
-import com.blackholecodes.macroscript.build.BuildResult;
+import com.blackholecodes.macroscript.build.BuildService.BuildResult;
 import com.blackholecodes.macroscript.build.BuildService;
-import com.blackholecodes.macroscript.compiler.CompileResult;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
-import com.blackholecodes.macroscript.ide.editor.CompletionSetup;
-import com.blackholecodes.macroscript.ide.editor.EditorTheme;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.ide.EditorTabs.CompletionSetup;
+import com.blackholecodes.macroscript.ide.EditorTabs.EditorServices;
+import com.blackholecodes.macroscript.ide.EditorTabs.EditorTab;
+import com.blackholecodes.macroscript.ide.IdeLauncher.FreezeReporter;
+import com.blackholecodes.macroscript.ide.IdeSettings.Themes;
+import com.blackholecodes.macroscript.ide.MainWindow.BuildOutputPanel;
+import com.blackholecodes.macroscript.ide.MainWindow.FindReplaceDialog;
+import com.blackholecodes.macroscript.ide.MainWindow.ProblemsPanel;
+import com.blackholecodes.macroscript.ide.MainWindow.StatusBar;
+import com.blackholecodes.macroscript.ide.Project.FileTemplates;
+import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.EditorTheme;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
+import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.mapping.MappingLoader;
 import org.fife.ui.autocomplete.CompletionProvider;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 

@@ -1,10 +1,10 @@
 package com.blackholecodes.macroscript;
 
-import com.blackholecodes.macroscript.compiler.ActionBlockResolver;
-import com.blackholecodes.macroscript.compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Compiler.ActionBlockResolver;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Compiler.SourceUnit;
 import com.blackholecodes.macroscript.compiler.Compiler;
-import com.blackholecodes.macroscript.compiler.SourceUnit;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 

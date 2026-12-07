@@ -1,10 +1,17 @@
 package com.blackholecodes.macroscript.ast;
 
-import com.blackholecodes.macroscript.diagnostics.SourceRange;
+import com.blackholecodes.macroscript.ast.Expr.Operator;
+import com.blackholecodes.macroscript.ast.MacroFile.ItemMeta;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.SourceRange;
 
 import java.util.List;
+import java.util.Optional;
 
-/** A statement of the actions block. */
+/**
+ * A statement of the actions block.
+ *
+ * <p>Also in this file: {@link AssignOp}.
+ */
 public sealed interface Stmt {
 
     ItemMeta meta();
@@ -57,5 +64,43 @@ public sealed interface Stmt {
     }
 
     record Return(ItemMeta meta, SourceRange range) implements Stmt {
+    }
+
+    /** The assignment operators. */
+    public enum AssignOp {
+        ASSIGN("=", null),
+        ADD("+=", Operator.ADD),
+        SUBTRACT("-=", Operator.SUBTRACT),
+        MULTIPLY("*=", Operator.MULTIPLY),
+        DIVIDE("/=", Operator.DIVIDE),
+        MODULO("%=", Operator.MODULO),
+        INCREMENT("++", Operator.ADD),
+        DECREMENT("--", Operator.SUBTRACT);
+
+        private final String symbol;
+        private final Operator arithmetic;
+
+        AssignOp(String symbol, Operator arithmetic) {
+            this.symbol = symbol;
+            this.arithmetic = arithmetic;
+        }
+
+        public String symbol() {
+            return symbol;
+        }
+
+        /** The operator that a compound assignment applies, or null for plain {@code =}. */
+        public Operator arithmetic() {
+            return arithmetic;
+        }
+
+        public static Optional<AssignOp> fromSymbol(String symbol) {
+            for (AssignOp op : values()) {
+                if (op.symbol.equals(symbol)) {
+                    return Optional.of(op);
+                }
+            }
+            return Optional.empty();
+        }
     }
 }

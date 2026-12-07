@@ -1,13 +1,13 @@
 package com.blackholecodes.macroscript.build;
 
 import com.blackholecodes.macroscript.ast.MacroFile;
-import com.blackholecodes.macroscript.compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Compiler.DirectoryActionBlockResolver;
+import com.blackholecodes.macroscript.compiler.Compiler.SourceFiles;
+import com.blackholecodes.macroscript.compiler.Compiler.SourceUnit;
 import com.blackholecodes.macroscript.compiler.Compiler;
-import com.blackholecodes.macroscript.compiler.DirectoryActionBlockResolver;
-import com.blackholecodes.macroscript.compiler.SourceFiles;
-import com.blackholecodes.macroscript.compiler.SourceUnit;
-import com.blackholecodes.macroscript.decompiler.DecompileResult;
-import com.blackholecodes.macroscript.decompiler.DecompiledFile;
+import com.blackholecodes.macroscript.decompiler.Decompiler.DecompileResult;
+import com.blackholecodes.macroscript.decompiler.Decompiler.DecompiledFile;
 import com.blackholecodes.macroscript.decompiler.Decompiler;
 import com.blackholecodes.macroscript.parser.SourceParser;
 
@@ -22,6 +22,8 @@ import java.util.function.Function;
 /**
  * Compiles {@code .ms} files to JSON files and decompiles exports to {@code .ms} files.
  * The IDE and the command line both use this class, so they behave the same way.
+ *
+ * <p>Also in this file: {@link BuildResult}.
  */
 public final class BuildService {
 
@@ -105,5 +107,19 @@ public final class BuildService {
             target = folder.resolve(stem + " (" + i + ")" + SOURCE_EXTENSION);
         }
         return target;
+    }
+
+    /**
+     * The result of building one file.
+     *
+     * @param source     the {@code .ms} file
+     * @param outputFile the JSON file that was written, or null when there were errors
+     * @param compile    the compiler result with the errors and warnings
+     */
+    public record BuildResult(Path source, Path outputFile, CompileResult compile) {
+
+        public boolean succeeded() {
+            return outputFile != null;
+        }
     }
 }

@@ -44,6 +44,11 @@ public enum VarType {
         return entryValueField;
     }
 
+    /** The keyword with "a" or "an" in front, for messages: "an int", "a string". */
+    public String withArticle() {
+        return (this == INT ? "an " : "a ") + keyword;
+    }
+
     public boolean isCollection() {
         return this == DICT || this == ARRAY;
     }

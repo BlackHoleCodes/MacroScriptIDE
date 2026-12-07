@@ -1,7 +1,21 @@
 package com.blackholecodes.macroscript.decompiler;
 
-/** Builds source text line by line with four-space indentation. */
-final class SourceWriter {
+import com.blackholecodes.macroscript.decompiler.Decompilation.UnrepresentableException;
+import com.fasterxml.jackson.databind.JsonNode;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Builds source text line by line with four-space indentation.
+ *
+ * <p>Also in this file: {@link StringLiterals}, {@link JsonSource}, {@link DictionaryLiterals},
+ * {@link MetaLines}.
+ */
+public final class SourceWriter {
 
     private static final String INDENT = "    ";
 
@@ -55,5 +69,136 @@ final class SourceWriter {
     @Override
     public String toString() {
         return text.toString();
+    }
+
+    /** Writes MacroScript string literals. */
+    public static final class StringLiterals {
+
+        private StringLiterals() {
+        }
+
+        /**
+         * A string literal whose value is exactly {@code text}: quotes, backslashes, line breaks,
+         * tabs and {@code ${} are escaped.
+         */
+        public static String quote(String text) {
+            StringBuilder out = new StringBuilder(text.length() + 2).append('"');
+            for (int i = 0; i < text.length(); i++) {
+                appendEscaped(out, text, i);
+            }
+            return out.append('"').toString();
+        }
+
+        /** Appends one character of plain text with the escapes a string literal needs. */
+        static void appendEscaped(StringBuilder out, String text, int index) {
+            char c = text.charAt(index);
+            switch (c) {
+                case '"' -> out.append("\\\"");
+                case '\\' -> out.append("\\\\");
+                case '\n' -> out.append("\\n");
+                case '\t' -> out.append("\\t");
+                case '$' -> out.append(index + 1 < text.length() && text.charAt(index + 1) == '{' ? "\\$" : "$");
+                default -> out.append(c);
+            }
+        }
+    }
+
+    /** Writes JSON values as MacroScript literals, for {@code raw(...)} and object parameters. */
+    public static final class JsonSource {
+
+        private JsonSource() {
+        }
+
+        public static String literal(JsonNode node) {
+            if (node == null || node.isNull()) {
+                return "null";
+            }
+            if (node.isTextual()) {
+                return StringLiterals.quote(node.asText());
+            }
+            if (node.isBoolean()) {
+                return Boolean.toString(node.booleanValue());
+            }
+            if (node.isIntegralNumber()) {
+                return node.bigIntegerValue().toString();
+            }
+            if (node.isNumber()) {
+                return decimal(node.doubleValue());
+            }
+            if (node.isArray()) {
+                List<String> elements = new ArrayList<>();
+                node.forEach(element -> elements.add(literal(element)));
+                return "[" + String.join(", ", elements) + "]";
+            }
+            List<String> entries = new ArrayList<>();
+            Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+            while (fields.hasNext()) {
+                Map.Entry<String, JsonNode> field = fields.next();
+                entries.add(StringLiterals.quote(field.getKey()) + ": " + literal(field.getValue()));
+            }
+            return entries.isEmpty() ? "{}" : "{" + String.join(", ", entries) + "}";
+        }
+
+        /** A decimal literal. It always has a decimal point, so it reads back as a decimal. */
+        public static String decimal(double value) {
+            String text = BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+            return text.contains(".") ? text : text + ".0";
+        }
+    }
+
+    /** Writes the {@code dictionary} value of a dict or array variable as a MacroScript literal. */
+    static final class DictionaryLiterals {
+
+        private DictionaryLiterals() {
+        }
+
+        /** {@code {"a": 1}} or {@code [1, 2]} for {@code {"entries": [...], "isArray": ...}}. */
+        static String literal(JsonNode dictionary) {
+            boolean isArray = dictionary.path("isArray").asBoolean();
+            List<String> parts = new ArrayList<>();
+            for (JsonNode entry : dictionary.path("entries")) {
+                String value = value(entry.path("variable"));
+                parts.add(isArray ? value : StringLiterals.quote(entry.path("key").asText()) + ": " + value);
+            }
+            return isArray ? "[" + String.join(", ", parts) + "]" : "{" + String.join(", ", parts) + "}";
+        }
+
+        private static String value(JsonNode variable) {
+            return switch (variable.path("type").asText()) {
+                case "StringValue" -> StringLiterals.quote(variable.path("textValue").asText());
+                case "IntegerValue" -> Long.toString(variable.path("intValue").asLong());
+                case "DecimalValue" -> JsonSource.decimal(variable.path("decimalValue").asDouble());
+                case "BooleanValue" -> Boolean.toString(variable.path("booleanValue").asBoolean());
+                case "Dictionary" -> literal(variable);
+                default -> throw new UnrepresentableException("Unknown dictionary entry type " + variable.path("type").asText());
+            };
+        }
+    }
+
+    /** Writes the comment and {@code @disabled} of an item on the lines before its statement. */
+    static final class MetaLines {
+
+        private MetaLines() {
+        }
+
+        static void write(JsonNode item, SourceWriter out) {
+            String comment = item.path("m_comment").asText("");
+            if (!comment.isBlank()) {
+                if (comment.contains("*/")) {
+                    out.line("@comment(" + StringLiterals.quote(comment) + ")");
+                } else if (comment.contains("\n")) {
+                    out.line("/**");
+                    for (String line : comment.split("\n")) {
+                        out.line(" * " + line);
+                    }
+                    out.line(" */");
+                } else {
+                    out.line("/** " + comment + " */");
+                }
+            }
+            if (item.path("m_isDisabled").asBoolean()) {
+                out.line("@disabled");
+            }
+        }
     }
 }

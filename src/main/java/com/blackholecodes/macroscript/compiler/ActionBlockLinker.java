@@ -1,12 +1,18 @@
 package com.blackholecodes.macroscript.compiler;
 
 import com.blackholecodes.macroscript.ast.Expr;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.compiler.Compilation.GuidAllocator;
+import com.blackholecodes.macroscript.compiler.Compilation.Reference;
+import com.blackholecodes.macroscript.compiler.Compilation.VariableSymbol;
+import com.blackholecodes.macroscript.compiler.Compiler.ActionBlockResolver;
+import com.blackholecodes.macroscript.compiler.Compiler.SourceUnit;
+import com.blackholecodes.macroscript.compiler.Items.DictionaryKeys;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.SourceRange;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
-import com.blackholecodes.macroscript.diagnostics.SourceRange;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.parser.ParseResult;
+import com.blackholecodes.macroscript.parser.SourceParser.ParseResult;
 import com.blackholecodes.macroscript.parser.SourceParser;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
