@@ -1,11 +1,16 @@
 package com.blackholecodes.macroscript.compiler;
 
-import com.blackholecodes.macroscript.ast.Declaration;
 import com.blackholecodes.macroscript.ast.Expr;
+import com.blackholecodes.macroscript.ast.MacroFile.Declaration;
 import com.blackholecodes.macroscript.ast.Stmt;
 import com.blackholecodes.macroscript.ast.VarType;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
-import com.blackholecodes.macroscript.mapping.DurationUnit;
+import com.blackholecodes.macroscript.compiler.Compilation.LoopScope;
+import com.blackholecodes.macroscript.compiler.Compilation.Reference;
+import com.blackholecodes.macroscript.compiler.Compilation.VariableSymbol;
+import com.blackholecodes.macroscript.compiler.Items.ConstraintList;
+import com.blackholecodes.macroscript.compiler.Items.DictionaryKeys;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
+import com.blackholecodes.macroscript.mapping.ParamSpec.DurationUnit;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
@@ -214,7 +219,7 @@ public final class ActionCompiler {
             VariableSymbol symbol = source.get().symbol();
             if (!symbol.type().isCollection()) {
                 compilation.error(statement.source().range(), "for (key, value : ...) needs a dict or array, but '"
-                        + symbol.name() + "' is a " + symbol.type().keyword() + ".");
+                        + symbol.name() + "' is " + symbol.type().withArticle() + ".");
             } else {
                 isArray = isArray(symbol, source.get().keys());
                 iterate.put("variableName", symbol.name());
@@ -225,6 +230,10 @@ public final class ActionCompiler {
         }
         checkAlias(statement.keyAlias(), statement);
         checkAlias(statement.valueAlias(), statement);
+        if (statement.keyAlias().equals(statement.valueAlias())) {
+            compilation.error(statement.range(), "The key and the value of a for loop need different names, "
+                    + "for example for (key, value : ...).");
+        }
         out.add(iterate);
 
         compilation.scope().enterLoop(new LoopScope(statement.keyAlias(), statement.valueAlias(), isArray));

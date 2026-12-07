@@ -1,6 +1,7 @@
 package com.blackholecodes.macroscript.build;
 
-import com.blackholecodes.macroscript.compiler.JsonText;
+import com.blackholecodes.macroscript.build.BuildService.BuildResult;
+import com.blackholecodes.macroscript.compiler.Items.JsonText;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

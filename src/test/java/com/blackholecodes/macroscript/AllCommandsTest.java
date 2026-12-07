@@ -1,16 +1,16 @@
 package com.blackholecodes.macroscript;
 
-import com.blackholecodes.macroscript.compiler.ActionBlockResolver;
-import com.blackholecodes.macroscript.compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Compiler.ActionBlockResolver;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Compiler.SourceUnit;
 import com.blackholecodes.macroscript.compiler.Compiler;
-import com.blackholecodes.macroscript.compiler.SourceUnit;
-import com.blackholecodes.macroscript.decompiler.DecompileResult;
+import com.blackholecodes.macroscript.decompiler.Decompiler.DecompileResult;
 import com.blackholecodes.macroscript.decompiler.Decompiler;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
+import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.mapping.MappingLoader;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 

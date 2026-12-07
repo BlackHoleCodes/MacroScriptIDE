@@ -1,10 +1,14 @@
 package com.blackholecodes.macroscript.compiler;
 
-import com.blackholecodes.macroscript.ast.AssignOp;
 import com.blackholecodes.macroscript.ast.Expr;
+import com.blackholecodes.macroscript.ast.Stmt.AssignOp;
 import com.blackholecodes.macroscript.ast.Stmt;
 import com.blackholecodes.macroscript.ast.VarType;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.compiler.CommandEmitter.HelperCalls;
+import com.blackholecodes.macroscript.compiler.Compilation.Reference;
+import com.blackholecodes.macroscript.compiler.Compilation.VariableSymbol;
+import com.blackholecodes.macroscript.compiler.Items.DictionaryKeys;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -53,7 +57,7 @@ public final class AssignmentCompiler {
         VarType type = symbol.type();
         if (target.isEntry()) {
             if (!symbol.type().isCollection()) {
-                compilation.error(target.range(), "'" + symbol.name() + "' is a " + symbol.type().keyword()
+                compilation.error(target.range(), "'" + symbol.name() + "' is " + symbol.type().withArticle()
                         + ", so it has no entries.");
                 return Optional.empty();
             }
@@ -130,7 +134,6 @@ public final class AssignmentCompiler {
     private boolean assignNumber(ObjectNode item, Stmt.Assignment assignment, VariableSymbol symbol, boolean decimal) {
         AssignOp op = assignment.op();
         Expr value = assignment.value();
-        String self = selfMagicText(assignment);
 
         // x++, x += 1, x--, x -= 1 have their own fields for ints.
         if (!decimal && (op == AssignOp.INCREMENT || (op == AssignOp.ADD && isIntLiteral(value, 1)))) {
@@ -142,7 +145,7 @@ public final class AssignmentCompiler {
             return true;
         }
         if (op == AssignOp.INCREMENT || op == AssignOp.DECREMENT) {
-            return expression(item, self + op.arithmetic().symbol() + "1");
+            return expression(item, selfMagicText(assignment) + op.arithmetic().symbol() + "1");
         }
         if (op != AssignOp.ASSIGN) {
             Optional<String> right = compilation.magicText().arithmetic(value);
@@ -153,7 +156,7 @@ public final class AssignmentCompiler {
             boolean needsParentheses = value instanceof Expr.Binary binary
                     && binary.operator().precedence() <= op.arithmetic().precedence();
             String rightText = needsParentheses ? "(" + right.get() + ")" : right.get();
-            return expression(item, self + op.arithmetic().symbol() + rightText);
+            return expression(item, selfMagicText(assignment) + op.arithmetic().symbol() + rightText);
         }
 
         switch (value) {
@@ -235,8 +238,8 @@ public final class AssignmentCompiler {
             item.put("dictionaryOrArrayType", NOT_AN_ENTRY);
             return true;
         }
-        compilation.error(assignment.range(), "A " + symbol.type().keyword() + " can be set to another "
-                + symbol.type().keyword() + " variable, or one entry can be set: "
+        compilation.error(assignment.range(), "'" + symbol.name() + "' is " + symbol.type().withArticle()
+                + ". Set it to another " + symbol.type().keyword() + " variable, or set one entry: "
                 + symbol.name() + "[\"key\"] = value;");
         return false;
     }
@@ -338,8 +341,8 @@ public final class AssignmentCompiler {
     }
 
     private boolean typeMismatch(Expr value, VariableSymbol symbol, VarType valueType) {
-        compilation.error(value.range(), "'" + symbol.name() + "' is a " + symbol.type().keyword()
-                + ", but this value is a " + valueType.keyword() + ".");
+        compilation.error(value.range(), "'" + symbol.name() + "' is " + symbol.type().withArticle()
+                + ", but this value is " + valueType.withArticle() + ".");
         return false;
     }
 

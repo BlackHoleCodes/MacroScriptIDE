@@ -1,6 +1,6 @@
 package com.blackholecodes.macroscript;
 
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
 import com.blackholecodes.macroscript.mapping.ParamSpec;
 

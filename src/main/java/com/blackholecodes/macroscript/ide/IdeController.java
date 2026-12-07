@@ -1,15 +1,24 @@
 package com.blackholecodes.macroscript.ide;
 
 import com.blackholecodes.macroscript.Log;
-import com.blackholecodes.macroscript.build.BuildResult;
+import com.blackholecodes.macroscript.build.BuildService.BuildResult;
 import com.blackholecodes.macroscript.build.BuildService;
-import com.blackholecodes.macroscript.compiler.CompileResult;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
-import com.blackholecodes.macroscript.ide.editor.CompletionSetup;
-import com.blackholecodes.macroscript.ide.editor.EditorTheme;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.ide.EditorTabs.CompletionSetup;
+import com.blackholecodes.macroscript.ide.EditorTabs.EditorServices;
+import com.blackholecodes.macroscript.ide.EditorTabs.EditorTab;
+import com.blackholecodes.macroscript.ide.IdeLauncher.FreezeReporter;
+import com.blackholecodes.macroscript.ide.IdeSettings.Themes;
+import com.blackholecodes.macroscript.ide.MainWindow.BuildOutputPanel;
+import com.blackholecodes.macroscript.ide.MainWindow.FindReplaceDialog;
+import com.blackholecodes.macroscript.ide.MainWindow.ProblemsPanel;
+import com.blackholecodes.macroscript.ide.MainWindow.StatusBar;
+import com.blackholecodes.macroscript.ide.Project.FileTemplates;
+import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.EditorTheme;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
+import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.mapping.MappingLoader;
 import org.fife.ui.autocomplete.CompletionProvider;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
@@ -203,6 +212,9 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     }
 
     private void createFile(Path folder, String name, boolean actionBlock) {
+        if (name.endsWith(BuildService.SOURCE_EXTENSION)) {
+            name = name.substring(0, name.length() - BuildService.SOURCE_EXTENSION.length());
+        }
         Path file = folder.resolve(name.replaceAll("[\\\\/:*?\"<>|]", "_") + BuildService.SOURCE_EXTENSION);
         if (Files.exists(file)) {
             showMessage("A file named " + file.getFileName() + " already exists.");
@@ -314,6 +326,10 @@ final class IdeController implements ProjectView.Listener, EditorServices {
         Path file = chooser.getSelectedFile().toPath();
         if (!file.getFileName().toString().endsWith(BuildService.SOURCE_EXTENSION)) {
             file = file.resolveSibling(file.getFileName() + BuildService.SOURCE_EXTENSION);
+        }
+        if (Files.exists(file) && JOptionPane.showConfirmDialog(window, file.getFileName() + " already exists. Replace it?",
+                "Save As", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return false;
         }
         try {
             tab.saveAs(file);
@@ -506,12 +522,15 @@ final class IdeController implements ProjectView.Listener, EditorServices {
             return;
         }
         String input = JOptionPane.showInputDialog(window, "Line number:", textArea.getCaretLineNumber() + 1);
+        if (input == null) {
+            return;
+        }
         try {
             int line = Integer.parseInt(input.strip()) - 1;
             textArea.setCaretPosition(textArea.getLineStartOffset(Math.max(0, Math.min(line, textArea.getLineCount() - 1))));
             textArea.requestFocusInWindow();
-        } catch (NumberFormatException | NullPointerException | javax.swing.text.BadLocationException e) {
-            // No valid line number was entered; nothing to do.
+        } catch (NumberFormatException | javax.swing.text.BadLocationException e) {
+            // Not a line number; nothing to do.
         }
     }
 
@@ -620,10 +639,13 @@ final class IdeController implements ProjectView.Listener, EditorServices {
     }
 
     private void navigateTo(Diagnostic diagnostic) {
-        if (diagnostic.file() != null && tabs.current().map(EditorTab::file).filter(diagnostic.file()::equals).isEmpty()) {
+        if (diagnostic.file() != null) {
             openFile(diagnostic.file());
         }
-        tabs.current().ifPresent(tab -> tab.goTo(diagnostic.range().start()));
+        // If the file could not be opened, another file is showing: do not move its caret.
+        tabs.current()
+                .filter(tab -> diagnostic.file() == null || diagnostic.file().equals(tab.file()))
+                .ifPresent(tab -> tab.goTo(diagnostic.range().start()));
     }
 
     private Optional<Path> chooseFolder(String title) {

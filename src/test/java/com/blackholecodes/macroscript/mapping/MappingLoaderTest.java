@@ -1,6 +1,8 @@
 package com.blackholecodes.macroscript.mapping;
 
 import com.blackholecodes.macroscript.kinds.ParamKinds;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
+import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

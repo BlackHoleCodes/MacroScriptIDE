@@ -1,11 +1,56 @@
 package com.blackholecodes.macroscript.kinds;
 
-import com.blackholecodes.macroscript.mapping.ParamKind;
+import com.blackholecodes.macroscript.ast.Expr;
+import com.blackholecodes.macroscript.compiler.Compilation;
+import com.blackholecodes.macroscript.compiler.Items.JsonPaths;
+import com.blackholecodes.macroscript.decompiler.Decompilation.ValueContext;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.AppKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.AppListKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.BlockRefKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.BlockRefListKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.ConditionKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.ContactKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.ContactListKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.DictPathKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.HttpParamsKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.ListKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.ObjectKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.ObjectListKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.StreamMapKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.TriggerListKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.VariableKind;
+import com.blackholecodes.macroscript.kinds.CompositeKinds.VariableListKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.BoolKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.ColorKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.ColorListKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.DecimalKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.DurationKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.EnumKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.FixedKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.FlagsKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.IntKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.StringKind;
+import com.blackholecodes.macroscript.kinds.ScalarKinds.TextKind;
+import com.blackholecodes.macroscript.mapping.CommandSpec;
+import com.blackholecodes.macroscript.mapping.ParamSpec.ParamKind;
+import com.blackholecodes.macroscript.mapping.ParamSpec;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
-/** The handler of each parameter kind. */
+/**
+ * The handler of each parameter kind.
+ *
+ * <p>Also in this file: {@link ParamKindHandler}, {@link ArgumentContext}, {@link JsonValues},
+ * {@link ValueHelpers}.
+ */
 public final class ParamKinds {
 
     private static final ParamKinds INSTANCE = new ParamKinds();
@@ -61,5 +106,194 @@ public final class ParamKinds {
 
     private void register(ParamKind kind, ParamKindHandler handler) {
         handlers.put(kind, handler);
+    }
+
+    /**
+     * Converts the value of one kind of parameter between MacroScript and MacroDroid JSON.
+     *
+     * <p>There is one handler for each {@link com.blackholecodes.macroscript.mapping.ParamSpec.ParamKind}.
+     * To support a new kind, add the kind to the enum, write a handler, and register it in
+     * {@link ParamKinds}.
+     */
+    public interface ParamKindHandler {
+
+        /** Checks the MacroScript value of an argument and writes its JSON into the item. */
+        void compile(ArgumentContext argument);
+
+        /**
+         * Writes the JSON value of the parameter as MacroScript source. It is called only when
+         * the item has a value for the parameter (or, for a parameter with no field of its own,
+         * always).
+         *
+         * @return the source text, or empty when the value is better left out
+         * @throws com.blackholecodes.macroscript.decompiler.Decompilation.UnrepresentableException when the
+         *         value cannot be written with normal syntax
+         */
+        Optional<String> decompile(ValueContext value);
+    }
+
+    /** One argument that is being compiled, and the item it is written into. */
+    public static final class ArgumentContext {
+
+        private final Compilation compilation;
+        private final CommandSpec command;
+        private final ParamSpec param;
+        private final Expr value;
+        private final ObjectNode item;
+
+        public ArgumentContext(Compilation compilation, CommandSpec command, ParamSpec param, Expr value, ObjectNode item) {
+            this.compilation = compilation;
+            this.command = command;
+            this.param = param;
+            this.value = value;
+            this.item = item;
+        }
+
+        public Compilation compilation() {
+            return compilation;
+        }
+
+        public CommandSpec command() {
+            return command;
+        }
+
+        public ParamSpec param() {
+            return param;
+        }
+
+        /** The MacroScript expression given for the argument. */
+        public Expr value() {
+            return value;
+        }
+
+        public JsonNodeFactory json() {
+            return JsonNodeFactory.instance;
+        }
+
+        /** Writes the value of the parameter to its output field. */
+        public void write(JsonNode node) {
+            JsonPaths.put(item, param.outputPath(), node);
+        }
+
+        /** Writes a companion field, such as the display name that goes with a package name. */
+        public void writeCompanion(String jsonField, JsonNode node) {
+            String path = param.outputPath() == null ? jsonField : JsonPaths.sibling(param.outputPath(), jsonField);
+            JsonPaths.put(item, path, node);
+        }
+
+        /** Reports an error about the argument. The message is prefixed with the argument name. */
+        public void error(String message) {
+            error(value, message);
+        }
+
+        /** Reports an error about one part of the argument value. */
+        public void error(Expr part, String message) {
+            compilation.error(part.range(), "'" + param.name() + "' " + message);
+        }
+    }
+
+    /** Converts MacroScript literals to JSON values. */
+    public static final class JsonValues {
+
+        private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
+
+        private JsonValues() {
+        }
+
+        /** An int node when the value fits in an int, otherwise a long node. */
+        public static JsonNode number(long value) {
+            return value == (int) value ? JSON.numberNode((int) value) : JSON.numberNode(value);
+        }
+
+        /**
+         * Converts a literal, list or object to JSON with no knowledge of the target field.
+         *
+         * @param magicText true when strings and bare variable names become magic text
+         */
+        public static Optional<JsonNode> convert(Compilation compilation, Expr value, boolean magicText) {
+            return switch (value) {
+                case Expr.IntLiteral i -> Optional.of(number(i.value()));
+                case Expr.DecimalLiteral d -> Optional.of(JSON.numberNode(d.value()));
+                case Expr.BoolLiteral b -> Optional.of(JSON.booleanNode(b.value()));
+                case Expr.NullLiteral n -> Optional.of(JSON.nullNode());
+                case Expr.ColorLiteral c -> Optional.of(JSON.numberNode(c.argb()));
+                case Expr.StringLiteral s -> string(compilation, s, magicText).map(JSON::textNode);
+                case Expr.ListLiteral list -> {
+                    ArrayNode array = JSON.arrayNode();
+                    for (Expr element : list.elements()) {
+                        Optional<JsonNode> converted = convert(compilation, element, magicText);
+                        if (converted.isEmpty()) {
+                            yield Optional.empty();
+                        }
+                        array.add(converted.get());
+                    }
+                    yield Optional.of(array);
+                }
+                case Expr.ObjectLiteral object -> {
+                    ObjectNode node = JSON.objectNode();
+                    for (Expr.ObjectEntry entry : object.entries()) {
+                        Optional<JsonNode> converted = convert(compilation, entry.value(), magicText);
+                        if (converted.isEmpty()) {
+                            yield Optional.empty();
+                        }
+                        node.set(entry.key(), converted.get());
+                    }
+                    yield Optional.of(node);
+                }
+                case Expr.Name n when magicText -> compilation.magicText().reference(n).map(JSON::textNode);
+                case Expr.SysValue s when magicText -> compilation.magicText().reference(s).map(JSON::textNode);
+                case Expr.Index i when magicText -> compilation.magicText().reference(i).map(JSON::textNode);
+                default -> {
+                    compilation.error(value.range(), "Expected a literal value here (a number, string, bool, list or object).");
+                    yield Optional.empty();
+                }
+            };
+        }
+
+        /** The text of a string literal, as magic text or as plain text with no ${...} parts. */
+        public static Optional<String> string(Compilation compilation, Expr.StringLiteral literal, boolean magicText) {
+            if (magicText) {
+                return compilation.magicText().text(literal);
+            }
+            if (literal.hasInterpolation()) {
+                compilation.error(literal.range(), "This value does not support ${...}. Write plain text.");
+                return Optional.empty();
+            }
+            return literal.plainText();
+        }
+    }
+
+    /** Reads the small value helpers {@code app(...)} and {@code contact(...)}. */
+    static final class ValueHelpers {
+
+        private ValueHelpers() {
+        }
+
+        /**
+         * Reads a helper call whose arguments are 1 to {@code maxArguments} plain strings.
+         *
+         * @return the strings, or empty after an error was reported
+         */
+        static Optional<List<String>> strings(ArgumentContext argument, Expr.Call call, int maxArguments, String example) {
+            int count = call.arguments().size();
+            if (count < 1 || count > maxArguments) {
+                argument.error(call, "needs " + example + ".");
+                return Optional.empty();
+            }
+            List<String> values = new ArrayList<>();
+            for (Expr.Argument arg : call.arguments()) {
+                if (arg.name() != null || !(arg.value() instanceof Expr.StringLiteral literal) || literal.hasInterpolation()) {
+                    argument.error(arg.value(), "needs " + example + ".");
+                    return Optional.empty();
+                }
+                values.add(literal.plainText().orElseThrow());
+            }
+            return Optional.of(values);
+        }
+
+        /** The elements of a list literal, or the value itself as a list of one. */
+        static List<Expr> elements(Expr value) {
+            return value instanceof Expr.ListLiteral list ? list.elements() : List.of(value);
+        }
     }
 }

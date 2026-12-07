@@ -132,28 +132,61 @@ src/main/antlr-generated/            The lexer and parser that ANTLR generates f
 src/main/resources/.../macroscript-mapping.json
                                       The command table: all 419 triggers, constraints and actions.
 
-com.blackholecodes.macroscript
-├── Main                 Starts the IDE, or the command line for "compile"/"decompile".
-├── mapping              Reads macroscript-mapping.json into CommandSpec / ParamSpec records.
-├── parser               Source text -> syntax tree (ANTLR parse tree -> ast records).
-├── ast                  The syntax tree: Expr, Stmt, Declaration, MacroFile ...
-├── diagnostics          Errors and warnings with source positions.
-├── compiler             Syntax tree -> MacroDroid JSON.
-├── kinds                One handler per parameter kind (enum, duration, app, ...):
-│                        MacroScript value -> JSON, and JSON -> MacroScript value.
-├── decompiler           MacroDroid JSON -> MacroScript source.
-├── build                Compiles files to disk and decompiles exports. Shared by IDE and CLI.
-├── cli                  The command line.
-└── ide                  The Swing/FlatLaf window.
-    └── editor           Syntax colouring (TokenMaker), error underlines, completion, colours.
+Every Java file, in src/main/java/com/blackholecodes/macroscript:
+
+Main.java, Log.java          Start the IDE or the command line; the terminal log.
+mapping/   Mapping.java      Loads macroscript-mapping.json; system values.
+           CommandSpec.java  One trigger, constraint or action.
+           ParamSpec.java    One parameter: its kind, constants, unit, range.
+parser/    SourceParser.java Parses text; reports syntax errors.
+           AstBuilder.java   Turns ANTLR's parse tree into the syntax tree; reads strings.
+ast/       MacroFile.java    A parsed file: annotations, declarations, trigger statements...
+           Expr.java         Expressions, operators, string parts.
+           Stmt.java         Statements of the actions block.
+           VarType.java      bool, int, string, decimal, dict, array, color.
+diagnostics/Diagnostics.java Errors and warnings, with their place in the source.
+compiler/  Compiler.java     The entry point; finds action block files.
+           Compilation.java  The state of one compilation: variables, labels, loops.
+           MacroCompiler.java Annotations, variables block, triggers block.
+           CommandEmitter.java Any command call; wait, waitFor, confirm, raw.
+           ConditionCompiler.java Conditions: comparisons, &&, ||, !, constraint calls.
+           ActionCompiler.java The actions block: if, loops, for, calls.
+           AssignmentCompiler.java x = ..., x++, d["k"] = ...
+           ActionBlockLinker.java callBlock(...) and block(...).
+           MagicText.java    ${...} to {lv=name}; what a name refers to.
+           Items.java        Helpers to build MacroDroid JSON.
+kinds/     ParamKinds.java   The kind handler interface and registry.
+           ScalarKinds.java  bool, int, decimal, string, text, enum, flags, duration, color.
+           CompositeKinds.java variables, apps, contacts, lists, objects, blocks, triggers.
+decompiler/Decompiler.java   The entry point; one macro or action block file.
+           ItemDecompiler.java One item as a call, or raw(...).
+           ConditionDecompiler.java Constraints back to conditions.
+           ActionDecompiler.java The action list back to statements and assignments.
+           MagicTextReader.java {lv=name} back to ${name}.
+           Decompilation.java The state of one decompilation: variables, loops.
+           SourceWriter.java Writes source text, string and JSON literals.
+build/     BuildService.java Compile to files, decompile to files. Used by IDE and CLI.
+cli/       CommandLine.java  The compile and decompile commands.
+ide/       IdeLauncher.java  Starts the window; reports freezes.
+           IdeController.java What the menus and panels do.
+           MainWindow.java   The window: status bar, Problems and Build panels, Find.
+           MenuBarBuilder.java The menus and shortcuts.
+           EditorTabs.java   The tabs and editors; live error check; completion.
+           ProjectView.java  The project tree.
+           Project.java      A project folder and its settings; new file templates.
+           IdeSettings.java  Theme, font size, recent projects.
+           editor/MacroScriptTokenMaker.java Syntax colouring and editor colours.
+
+Small types that only one class uses are nested in that class's file. The top comment of
+each file lists them.
 ```
 
 ### The compiler, step by step
 
 1. `SourceParser` parses the text. `AstBuilder` turns the ANTLR tree into the records in
-   `ast`; `StringLiteralReader` splits strings at their `${...}` parts.
+   `ast`; its `StringLiteralReader` splits strings at their `${...}` parts.
 2. `Compiler` creates a `Compilation` (the state of one file) and runs `MacroCompiler`, which
-   calls, in order: `AnnotationCompiler`, `VariableCompiler`, `TriggerCompiler`,
+   calls, in order, its `AnnotationCompiler`, `VariableCompiler` and `TriggerCompiler`, then
    `ConditionCompiler` (constraints block), `ActionCompiler` (actions block).
 3. A call such as `setWifi(TURN_ON)` goes to `CommandEmitter`. It looks the command up in the
    mapping, matches the arguments to parameters, and asks the handler of each parameter's kind
@@ -161,23 +194,24 @@ com.blackholecodes.macroscript
    arguments that hold the default value.
 4. Language syntax has its own classes: `AssignmentCompiler` (`x = ...` to SetVariableAction),
    `ConditionCompiler` (comparisons, `&&`, `||`, `!`), `ActionCompiler` (if, loops, for),
-   `HelperCalls` (`wait`, `waitFor`, `confirm`, `raw`), `ActionBlockLinker` (`callBlock`, `block`).
+   `HelperCalls` in CommandEmitter.java (`wait`, `waitFor`, `confirm`, `raw`), `ActionBlockLinker`
+   (`callBlock`, `block`).
 5. `MagicText` writes MacroDroid's `{lv=name}` codes for `${name}`.
 
 Every part reports problems to the `Compilation` and carries on, so one run finds all errors.
 
-The decompiler mirrors this: `MacroDecompiler` writes the blocks, `ItemDecompiler` uses the
-same mapping and kind handlers in reverse, `ConditionDecompiler`, `AssignmentDecompiler` and
-`ActionDecompiler` undo the syntax. Anything it cannot write exactly becomes `raw(...)`, so
+The decompiler mirrors this: `MacroDecompiler` (in Decompiler.java) writes the blocks,
+`ItemDecompiler` uses the same mapping and kind handlers in reverse, and `ConditionDecompiler`
+and `ActionDecompiler` (with its `AssignmentDecompiler`) undo the syntax. Anything it cannot write exactly becomes `raw(...)`, so
 decompiling and compiling again gives the same macro.
 
 ### Changing things
 
 - **A command is missing or wrong**: edit `macroscript-mapping.json`. The compiler, the
   decompiler, completion and the tests read it; no Java change is needed.
-- **A new parameter kind**: add it to `ParamKind`, write a `ParamKindHandler` in `kinds`, and
-  register it in `ParamKinds`. The program refuses to start if a kind has no handler.
-- **A new helper like `wait(...)`**: add a method to `HelperCalls` and a case to
+- **A new parameter kind**: add it to `ParamKind` (in ParamSpec.java), write a handler in
+  ScalarKinds.java or CompositeKinds.java, and register it in `ParamKinds`. The program refuses to start if a kind has no handler.
+- **A new helper like `wait(...)`**: add a method to `HelperCalls` (in CommandEmitter.java) and a case to
   `ActionCompiler.compileCall`; add the reverse to `ActionDecompiler`.
 - **A change to the grammar**: edit `MacroScript.g4`, then run `./mvnw generate-sources` (any
   Maven build does it too) and commit the files it changes in `src/main/antlr-generated/`.
@@ -188,15 +222,17 @@ decompiling and compiling again gives the same macro.
 
 ### Tests
 
-`./mvnw test` runs about 480 tests:
+`./mvnw test` runs about 490 tests:
 
 - `GeneratedParserTest` checks that the committed parser matches the grammar.
-
 - `AllCommandsTest` calls every command of the mapping with sample values, compiles it,
   decompiles it and compiles it again, and checks the JSON is the same.
 - `LanguageFeaturesTest` and `ReferenceExamplesTest` check the rows and examples of the
   language reference, including the exact output the reference shows for the scheduler example.
 - `CompileErrorsTest` checks the error messages.
+- `BrokenInputTest` compiles every prefix of the examples, as if typed one character at a
+  time, and thousands of randomly damaged copies; the compiler must never crash.
+  `DamagedExportTest` does the same for the decompiler with damaged exports.
 - `DecompilerTest`, `BuildServiceTest`, `CommandLineTest`, `MacroScriptTokenMakerTest`,
   `KeywordsTest` and `MappingLoaderTest` cover the rest.
 

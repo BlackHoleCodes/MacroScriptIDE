@@ -13,12 +13,13 @@ import java.util.Optional;
  * @param status       how the command can be used
  * @param description  one line of documentation
  * @param syntax       for syntax-only commands, the syntax that produces them, otherwise null
- * @param sugar        a shorter helper that produces the same command, otherwise null
  * @param aliases      other MacroScript names for the command
  * @param paramAliases other argument names, mapped to the JSON field of the real parameter
  * @param params       the parameters, in mapping file order
  * @param notes        extra documentation
  * @param warning      a warning that the compiler gives when the command is used, or null
+ *
+ * <p>Also in this file: {@link CommandCategory}, {@link CommandStatus}.
  */
 public record CommandSpec(
         String name,
@@ -27,7 +28,6 @@ public record CommandSpec(
         CommandStatus status,
         String description,
         String syntax,
-        String sugar,
         List<String> aliases,
         Map<String, String> paramAliases,
         List<ParamSpec> params,
@@ -62,5 +62,50 @@ public record CommandSpec(
         params.stream().filter(ParamSpec::isWrittenByUser).map(ParamSpec::name).forEach(names::add);
         names.addAll(paramAliases.keySet());
         return names;
+    }
+
+    /** The three kinds of MacroDroid item. Each one has its own block and its own name space. */
+    public enum CommandCategory {
+        TRIGGER("trigger", "triggers"),
+        CONSTRAINT("constraint", "constraints"),
+        ACTION("action", "actions");
+
+        private final String jsonName;
+        private final String sectionName;
+
+        CommandCategory(String jsonName, String sectionName) {
+            this.jsonName = jsonName;
+            this.sectionName = sectionName;
+        }
+
+        /** The section of the mapping file that lists the commands of this category. */
+        public String sectionName() {
+            return sectionName;
+        }
+
+        /** The word used for this category in messages, for example "trigger". */
+        public String displayName() {
+            return jsonName;
+        }
+    }
+
+    /** How a command can be used from MacroScript code. */
+    public enum CommandStatus {
+        /** Written as a normal call, for example {@code setWifi(TURN_ON)}. */
+        CALLABLE,
+        /** Produced only by language syntax (if, while, assignment...). It cannot be called. */
+        SYNTAX,
+        /** Callable, but MacroDroid no longer supports it well. The compiler gives a warning. */
+        DEPRECATED,
+        /** Callable. The compiler writes the class type of the command that it is an alias for. */
+        ALIAS;
+
+        static CommandStatus fromJson(String value) {
+            return valueOf(value.toUpperCase(java.util.Locale.ROOT));
+        }
+
+        public boolean isCallable() {
+            return this != SYNTAX;
+        }
     }
 }

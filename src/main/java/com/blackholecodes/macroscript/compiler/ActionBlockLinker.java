@@ -1,12 +1,18 @@
 package com.blackholecodes.macroscript.compiler;
 
 import com.blackholecodes.macroscript.ast.Expr;
-import com.blackholecodes.macroscript.diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.compiler.Compilation.GuidAllocator;
+import com.blackholecodes.macroscript.compiler.Compilation.Reference;
+import com.blackholecodes.macroscript.compiler.Compilation.VariableSymbol;
+import com.blackholecodes.macroscript.compiler.Compiler.ActionBlockResolver;
+import com.blackholecodes.macroscript.compiler.Compiler.SourceUnit;
+import com.blackholecodes.macroscript.compiler.Items.DictionaryKeys;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics.SourceRange;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
-import com.blackholecodes.macroscript.diagnostics.SourceRange;
-import com.blackholecodes.macroscript.mapping.CommandCategory;
+import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.parser.ParseResult;
+import com.blackholecodes.macroscript.parser.SourceParser.ParseResult;
 import com.blackholecodes.macroscript.parser.SourceParser;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -144,7 +150,8 @@ public final class ActionBlockLinker {
                         + "'." + listNames(block.inputs()));
                 ok = false;
             } else if (input.type().isCollection()) {
-                ok &= writeVariable(caller, entry.value(), entry.key(), vars, dictionaries);
+                Optional<Reference.Variable> variable = caller.references().resolveVariable(entry.value());
+                ok &= variable.isPresent() && writeVariable(caller, variable.get(), entry.key(), vars, dictionaries);
             } else {
                 Optional<String> text = caller.magicText().textValue(entry.value());
                 text.ifPresent(t -> vars.put(entry.key(), t));
@@ -171,24 +178,22 @@ public final class ActionBlockLinker {
             }
             Optional<Reference.Variable> target = caller.references().resolveVariable(entry.value());
             if (target.isPresent() && !target.get().isEntry() && target.get().symbol().type() != output.type()) {
-                caller.error(entry.value().range(), "The output '" + entry.key() + "' is a " + output.type().keyword()
-                        + ", but '" + target.get().symbol().name() + "' is a " + target.get().symbol().type().keyword() + ".");
+                caller.error(entry.value().range(), "The output '" + entry.key() + "' is " + output.type().withArticle()
+                        + ", but '" + target.get().symbol().name() + "' is " + target.get().symbol().type().withArticle() + ".");
                 ok = false;
                 continue;
             }
-            ok &= target.isPresent() && writeVariable(caller, entry.value(), entry.key(), vars, dictionaries);
+            ok &= target.isPresent() && writeVariable(caller, target.get(), entry.key(), vars, dictionaries);
         }
         return ok;
     }
 
-    private static boolean writeVariable(Compilation caller, Expr value, String key, ObjectNode vars, ObjectNode dictionaries) {
-        Optional<Reference.Variable> variable = caller.references().resolveVariable(value);
-        if (variable.isEmpty()) {
-            return false;
-        }
-        vars.put(key, variable.get().symbol().name());
-        if (variable.get().isEntry()) {
-            Optional<List<String>> keys = DictionaryKeys.render(caller, variable.get().keys());
+    /** Writes the variable that a block input or output is connected to. */
+    private static boolean writeVariable(Compilation caller, Reference.Variable variable, String key, ObjectNode vars,
+                                         ObjectNode dictionaries) {
+        vars.put(key, variable.symbol().name());
+        if (variable.isEntry()) {
+            Optional<List<String>> keys = DictionaryKeys.render(caller, variable.keys());
             if (keys.isEmpty()) {
                 return false;
             }

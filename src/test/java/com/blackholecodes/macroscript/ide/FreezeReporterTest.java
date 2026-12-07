@@ -1,5 +1,6 @@
 package com.blackholecodes.macroscript.ide;
 
+import com.blackholecodes.macroscript.ide.IdeLauncher.FreezeReporter;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;

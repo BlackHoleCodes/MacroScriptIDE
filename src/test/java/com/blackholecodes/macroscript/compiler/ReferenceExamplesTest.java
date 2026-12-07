@@ -1,6 +1,8 @@
 package com.blackholecodes.macroscript.compiler;
 
 import com.blackholecodes.macroscript.TestSupport;
+import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
+import com.blackholecodes.macroscript.compiler.Items.JsonText;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 
@@ -171,6 +173,6 @@ class ReferenceExamplesTest {
                 actions { callBlock("B", inputs: {m: 1}, outputs: {s: target}); }
                 """, Map.of("B", block));
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("has no input 'm'")));
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("is a string, but 'target' is a int")));
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains("is a string, but 'target' is an int")));
     }
 }
