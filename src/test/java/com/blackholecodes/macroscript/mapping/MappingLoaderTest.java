@@ -16,9 +16,9 @@ class MappingLoaderTest {
 
     @Test
     void loadsEveryCommand() {
-        assertEquals(124, mapping.commands(CommandCategory.TRIGGER).size());
-        assertEquals(87, mapping.commands(CommandCategory.CONSTRAINT).size());
-        assertEquals(208, mapping.commands(CommandCategory.ACTION).size());
+        assertEquals(129, mapping.commands(CommandCategory.TRIGGER).size());
+        assertEquals(88, mapping.commands(CommandCategory.CONSTRAINT).size());
+        assertEquals(214, mapping.commands(CommandCategory.ACTION).size());
     }
 
     @Test
@@ -31,6 +31,26 @@ class MappingLoaderTest {
                 }
             }
         }
+    }
+
+    @Test
+    void eachVariableIsPairedWithItsOwnDictionaryPath() {
+        for (CommandCategory category : CommandCategory.values()) {
+            for (CommandSpec command : mapping.commands(category)) {
+                for (ParamSpec param : command.params()) {
+                    if (param.dictPathField() == null) {
+                        continue;
+                    }
+                    ParamSpec path = command.paramByJsonField(param.dictPathField()).orElseThrow();
+                    if (path.filledBy() != null) {
+                        assertEquals(param.name(), path.filledBy(), command.name() + "." + param.name());
+                    }
+                }
+            }
+        }
+        CommandSpec overlay = mapping.command(CommandCategory.ACTION, "animationOverlay").orElseThrow();
+        assertEquals("xDictionaryKeys", overlay.paramByJsonField("xVarName").orElseThrow().dictPathField());
+        assertEquals("opacityDictionaryKeys", overlay.paramByJsonField("opacityVarName").orElseThrow().dictPathField());
     }
 
     @Test

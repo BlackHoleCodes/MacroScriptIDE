@@ -1,5 +1,5 @@
 {
-  "$comment": "MacroScript to MacroDroid mapping. Generated from the MacroDroid LLM Schema v1.0 (MacroDroid 6.0). The 'language' section is hand-written. The command sections are generated.",
+  "$comment": "MacroScript to MacroDroid mapping. Generated from the MacroDroid LLM Schema v1.0 (MacroDroid 6.0), updated to the December 2026 revision of that schema. The 'language' section is hand-written. The command sections are generated.",
   "schemaVersion": "1.0",
   "macroDroidVersion": "6.0",
   "macroScriptVersion": "0.1",
@@ -3122,6 +3122,15 @@
           "kind": "list",
           "required": true,
           "description": "List of cell tower IDs"
+        },
+        {
+          "name": "anyCellChange",
+          "jsonField": "anyCellChange",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = fire whenever the serving cell changes (no group needed)"
         }
       ]
     },
@@ -4334,8 +4343,7 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Variable name for X position (instead of fixed value)",
-          "dictPathField": "longPressVariableDictionaryKeys"
+          "description": "Variable name for X position (instead of fixed value)"
         },
         {
           "name": "yVarName",
@@ -4431,7 +4439,8 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Name of a Boolean variable that will be set to true on long press and false on short press. Optional,  only used when longPressEnabled is true. Read this variable inside the macro to branch on press type."
+          "description": "Name of a Boolean variable that will be set to true on long press and false on short press. Optional,  only used when longPressEnabled is true. Read this variable inside the macro to branch on press type.",
+          "dictPathField": "longPressVariableDictionaryKeys"
         },
         {
           "name": "longPressVariableDictionaryKeys",
@@ -4440,7 +4449,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "Dictionary keys path when longPressVariableName points to a Boolean inside a Dictionary.",
-          "filledBy": "xVarName"
+          "filledBy": "longPressVariableName"
         },
         {
           "name": "preventRemoveByDrag",
@@ -4477,6 +4486,15 @@
           "required": false,
           "default": false,
           "description": "Disable macro when button is removed"
+        },
+        {
+          "name": "useScreenCoordinates",
+          "jsonField": "useScreenCoordinates",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Always set true. Location = top-left of the button in full-screen coordinates (status bar included), same as UI Interaction X,Y clicks; percent spans 0 (left/top edge) to 100 (right/bottom edge). false = legacy placement"
         }
       ]
     },
@@ -5386,6 +5404,25 @@
           "kind": "decimal",
           "required": true,
           "description": "Light level threshold (lux)"
+        },
+        {
+          "name": "variableName",
+          "jsonField": "variableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Integer/decimal variable to use as the lux threshold instead of m_lightLevelFloat",
+          "emit": "variableName",
+          "dictPathField": "varDictionaryKeys"
+        },
+        {
+          "name": "varDictionaryKeys",
+          "jsonField": "varDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary path for variable",
+          "filledBy": "variableName"
         }
       ]
     },
@@ -5927,6 +5964,15 @@
           "requiredWhen": null,
           "usedWhen": "selectedAppsOnly=true",
           "description": "Display names of the apps (same order as packageNameList)"
+        },
+        {
+          "name": "anyAppMediaSession",
+          "jsonField": "anyAppMediaSession",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "When true (and selectedAppsOnly is false) playback from any app is detected via media sessions instead of the default detection - works for music/video/podcast apps and browsers, not games or sound effects. Started fires when an app begins playing while no other app is playing, stopped fires when no app is playing any more. Makes {app_name} and {app_package} magic text available"
         }
       ]
     },
@@ -7330,6 +7376,62 @@
           "required": false,
           "description": "Dictionary keys for extras",
           "filledBy": "extrasDictVarName"
+        },
+        {
+          "name": "saveFileInfoToDict",
+          "jsonField": "saveFileInfoToDict",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Save file info (of the first file) to dictionary. Keys (only present when available): name, path, directory, uri, mime_type, source_app, size (bytes), size_text, modified, date_taken (locale-formatted date/time strings), modified_timestamp, date_taken_timestamp (epoch seconds), width, height (images/videos), duration (ms), duration_text (videos/audio), saved_path (where the copy was saved, when saveToNewLocation)"
+        },
+        {
+          "name": "fileInfoDictVarName",
+          "jsonField": "fileInfoDictVarName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Dictionary variable for file info",
+          "emit": "variableName",
+          "dictPathField": "fileInfoDictKeys"
+        },
+        {
+          "name": "fileInfoDictKeys",
+          "jsonField": "fileInfoDictKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary keys for file info",
+          "filledBy": "fileInfoDictVarName"
+        },
+        {
+          "name": "saveFilesToArray",
+          "jsonField": "saveFilesToArray",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Save every shared file to an array variable; each entry (0, 1, ...) is a dictionary with the same keys as the file info dictionary, including saved_path. Iterate it with IterateDictionaryAction"
+        },
+        {
+          "name": "filesArrayVarName",
+          "jsonField": "filesArrayVarName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Array variable for all shared files",
+          "emit": "variableName",
+          "dictPathField": "filesArrayKeys"
+        },
+        {
+          "name": "filesArrayKeys",
+          "jsonField": "filesArrayKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary keys for the files array",
+          "filledBy": "filesArrayVarName"
         }
       ]
     },
@@ -9408,6 +9510,429 @@
           "positional": true
         }
       ]
+    },
+    {
+      "name": "dataSMSReceived",
+      "classType": "DataSMSReceivedTrigger",
+      "category": "trigger",
+      "status": "callable",
+      "description": "Triggers when a data SMS (binary / port addressed SMS) arrives on a port. Data SMS are silent - never stored in the SMS inbox, no notification, no internet needed (only mobile network service). Use with SendDataSMSAction on another phone (same port) for silent phone-to-phone commands, status queries or telemetry. Magic text - {data_sms_text} (payload decoded as UTF-8 text), {data_sms_hex} (payload as lowercase hex), {data_sms_base64}, {data_sms_number} (sender number), {data_sms_name} (sender contact name, or number if not a contact / no contacts permission), {data_sms_port}, {data_sms_size} (payload bytes). Requires RECEIVE_SMS permission.",
+      "params": [
+        {
+          "name": "port",
+          "jsonField": "port",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 8091,
+          "range": "1-65535",
+          "description": "Destination port to listen on (ignored when anyPort is true). Must match the port used by the sender. Avoid 2948/2949 (WAP push)",
+          "positional": true
+        },
+        {
+          "name": "anyPort",
+          "jsonField": "anyPort",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Fire for data SMS on any port"
+        },
+        {
+          "name": "numberOption",
+          "jsonField": "numberOption",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "ANY_NUMBER",
+              "value": 0,
+              "label": "Any number"
+            },
+            {
+              "name": "SPECIFIC_NUMBERS",
+              "value": 1,
+              "label": "Specific numbers"
+            }
+          ],
+          "description": "Sender filter"
+        },
+        {
+          "name": "numberPattern",
+          "jsonField": "numberPattern",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "requiredWhen": "numberOption=1",
+          "usedWhen": "numberOption=1",
+          "interpolation": true,
+          "description": "Sender number(s) to match. Comma separated list; * and ? wildcards supported (e.g. '+447700900123, 0770*'). Numbers in different formats (+44 / 0) still match"
+        },
+        {
+          "name": "excludeNumber",
+          "jsonField": "excludeNumber",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "numberOption=1",
+          "default": false,
+          "description": "Fire only when the sender does NOT match numberPattern"
+        },
+        {
+          "name": "numberRegex",
+          "jsonField": "numberRegex",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "numberOption=1",
+          "default": false,
+          "description": "Treat numberPattern as a single regular expression (no comma list)"
+        },
+        {
+          "name": "contentOption",
+          "jsonField": "contentOption",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "ANY",
+              "value": 0,
+              "label": "Any"
+            },
+            {
+              "name": "CONTAINS",
+              "value": 1,
+              "label": "Contains"
+            },
+            {
+              "name": "MATCHES",
+              "value": 2,
+              "label": "Matches"
+            },
+            {
+              "name": "EXCLUDES",
+              "value": 3,
+              "label": "Excludes"
+            }
+          ],
+          "description": "Filter on the payload decoded as UTF-8 text"
+        },
+        {
+          "name": "contentText",
+          "jsonField": "contentText",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "requiredWhen": "contentOption=1|2|3",
+          "usedWhen": "contentOption=1|2|3",
+          "interpolation": true,
+          "description": "Text to match against the payload (* and ? wildcards supported)"
+        },
+        {
+          "name": "contentRegex",
+          "jsonField": "contentRegex",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "contentOption=1|2|3",
+          "default": false,
+          "description": "Use regular expression matching for contentText"
+        },
+        {
+          "name": "ignoreCase",
+          "jsonField": "ignoreCase",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "contentOption=1|2|3",
+          "default": true,
+          "description": "Case-insensitive content matching"
+        }
+      ]
+    },
+    {
+      "name": "fileOpened",
+      "classType": "FileOpenedTrigger",
+      "category": "trigger",
+      "status": "callable",
+      "description": "Triggers when a file is opened with MacroDroid from another app's Open with list (e.g. tapping a file in a file manager)",
+      "params": [
+        {
+          "name": "fileTypes",
+          "jsonField": "fileTypes",
+          "schemaType": "string_array",
+          "kind": "list",
+          "required": true,
+          "description": "File type groups to open: text, image, video, audio, pdf, document, archive or any (at least one)",
+          "positional": true
+        },
+        {
+          "name": "filePatternToCheck",
+          "jsonField": "filePatternToCheck",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "default": "*",
+          "description": "File name pattern to match (wildcards supported, empty = any)"
+        },
+        {
+          "name": "enableRegex",
+          "jsonField": "enableRegex",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Use regex for pattern matching"
+        },
+        {
+          "name": "matchOption",
+          "jsonField": "matchOption",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "MATCHES",
+              "value": 0,
+              "label": "Matches"
+            },
+            {
+              "name": "CONTAINS",
+              "value": 1,
+              "label": "Contains"
+            }
+          ],
+          "description": "Pattern match mode"
+        },
+        {
+          "name": "ignoreCase",
+          "jsonField": "ignoreCase",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": true,
+          "description": "Case-insensitive matching"
+        },
+        {
+          "name": "saveFileInfoToDict",
+          "jsonField": "saveFileInfoToDict",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Save file info to dictionary. Keys (only present when available): name, path, directory, uri, mime_type, source_app, size (bytes), size_text, modified, date_taken (locale-formatted date/time strings), modified_timestamp, date_taken_timestamp (epoch seconds), width, height (images/videos), duration (ms), duration_text (videos/audio)"
+        },
+        {
+          "name": "fileInfoDictVarName",
+          "jsonField": "fileInfoDictVarName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Dictionary variable for file info",
+          "emit": "variableName",
+          "dictPathField": "fileInfoDictKeys"
+        },
+        {
+          "name": "fileInfoDictKeys",
+          "jsonField": "fileInfoDictKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary keys for file info",
+          "filledBy": "fileInfoDictVarName"
+        }
+      ]
+    },
+    {
+      "name": "linkOpened",
+      "classType": "LinkOpenedTrigger",
+      "category": "trigger",
+      "status": "callable",
+      "description": "Triggers when a web link (http/https) is opened with MacroDroid - picked from the app chooser after tapping a link in another app, or every link once MacroDroid is set as the default browser",
+      "params": [
+        {
+          "name": "urlPatternToCheck",
+          "jsonField": "urlPatternToCheck",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "default": "*",
+          "description": "Pattern the full URL must match (wildcards supported, empty = any link), e.g. *youtube.com*",
+          "positional": true
+        },
+        {
+          "name": "enableRegex",
+          "jsonField": "enableRegex",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Use regex for pattern matching"
+        },
+        {
+          "name": "matchOption",
+          "jsonField": "matchOption",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "MATCHES",
+              "value": 0,
+              "label": "Matches"
+            },
+            {
+              "name": "CONTAINS",
+              "value": 1,
+              "label": "Contains"
+            }
+          ],
+          "description": "Pattern match mode"
+        },
+        {
+          "name": "ignoreCase",
+          "jsonField": "ignoreCase",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": true,
+          "description": "Case-insensitive matching"
+        },
+        {
+          "name": "openInBrowser",
+          "jsonField": "openInBrowser",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Also open the link in the browser as well as running the macro"
+        },
+        {
+          "name": "excludeLinksOpenedByMacroDroid",
+          "jsonField": "excludeLinksOpenedByMacroDroid",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Don't fire for links MacroDroid opens itself (Send Intent, code actions, dialog links); they go to the browser unless another trigger takes them. Default false = fire for them too"
+        }
+      ]
+    },
+    {
+      "name": "mcp",
+      "classType": "McpTrigger",
+      "category": "trigger",
+      "status": "callable",
+      "description": "Runs the macro when an AI assistant (Claude, ChatGPT, custom agent) calls it as a tool through this device's MCP server",
+      "params": [
+        {
+          "name": "toolName",
+          "jsonField": "toolName",
+          "schemaType": "str",
+          "kind": "string",
+          "required": true,
+          "description": "Tool name shown to the AI - 1-64 chars, letters/digits/underscore/hyphen only, unique per device (e.g. turn_on_porch_lights)",
+          "positional": true
+        },
+        {
+          "name": "toolDescription",
+          "jsonField": "toolDescription",
+          "schemaType": "str",
+          "kind": "string",
+          "required": true,
+          "description": "What the macro does and when the AI should call it (the AI decides from this text)"
+        },
+        {
+          "name": "parameters",
+          "jsonField": "parameters",
+          "schemaType": "arr",
+          "kind": "objectList",
+          "required": false,
+          "default": [],
+          "description": "Values the AI can pass, each {name, description, variableName, required}; each is written to its variable before the macro runs"
+        },
+        {
+          "name": "sendResponse",
+          "jsonField": "sendResponse",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": true,
+          "description": "Reply to the AI as soon as the macro starts; set false only when an McpResponseAction later in the macro sends the reply"
+        },
+        {
+          "name": "responseText",
+          "jsonField": "responseText",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "default": "",
+          "description": "Reply text sent when sendResponse=true (blank = default 'macro started' message); parameter variables are already set when it is evaluated"
+        }
+      ]
+    },
+    {
+      "name": "microphoneRecording",
+      "classType": "MicrophoneRecordingTrigger",
+      "category": "trigger",
+      "status": "callable",
+      "description": "Triggers when any app starts or stops using/recording with the device microphone (Android 7+). If the ADB hack has granted android.permission.DUMP and android.permission.PACKAGE_USAGE_STATS, the app is identified and {app_name}/{app_package} magic text is available. Set selectedAppsOnly=true with packageNameList to only fire for specific apps - requires the ADB hack (android.permission.DUMP + android.permission.PACKAGE_USAGE_STATS).",
+      "params": [
+        {
+          "name": "option",
+          "jsonField": "option",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": true,
+          "constants": [
+            {
+              "name": "RECORDING_STARTED",
+              "value": 0,
+              "label": "Recording started"
+            },
+            {
+              "name": "RECORDING_STOPPED",
+              "value": 1,
+              "label": "Recording stopped"
+            }
+          ],
+          "description": "Microphone recording state change",
+          "positional": true
+        },
+        {
+          "name": "selectedAppsOnly",
+          "jsonField": "selectedAppsOnly",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "When true only fires when an app in packageNameList starts/stops using the microphone."
+        },
+        {
+          "name": "packageNameList",
+          "jsonField": "packageNameList",
+          "schemaType": "arr",
+          "kind": "appList",
+          "required": false,
+          "usedWhen": "selectedAppsOnly=true",
+          "description": "Package names of the apps to detect",
+          "companion": "applicationNameList"
+        },
+        {
+          "name": "applicationNameList",
+          "jsonField": "applicationNameList",
+          "schemaType": "arr",
+          "kind": "appName",
+          "required": false,
+          "usedWhen": "selectedAppsOnly=true",
+          "description": "Display names of the apps (same order as packageNameList)"
+        }
+      ]
     }
   ],
   "constraints": [
@@ -9900,6 +10425,25 @@
           "range": "0-100",
           "description": "Battery level percentage",
           "positional": true
+        },
+        {
+          "name": "variableName",
+          "jsonField": "variableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Integer/decimal variable to use as the battery percentage instead of m_batteryLevel",
+          "emit": "variableName",
+          "dictPathField": "varDictionaryKeys"
+        },
+        {
+          "name": "varDictionaryKeys",
+          "jsonField": "varDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary path for variable",
+          "filledBy": "variableName"
         }
       ]
     },
@@ -9972,6 +10516,25 @@
           "default": 30,
           "range": "0-100",
           "description": "Temperature in Celsius"
+        },
+        {
+          "name": "variableName",
+          "jsonField": "variableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Integer/decimal variable to use as the temperature (Celsius) instead of the fixed temperature",
+          "emit": "variableName",
+          "dictPathField": "varDictionaryKeys"
+        },
+        {
+          "name": "varDictionaryKeys",
+          "jsonField": "varDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary path for variable",
+          "filledBy": "variableName"
         }
       ]
     },
@@ -12263,6 +12826,25 @@
           "kind": "decimal",
           "required": true,
           "description": "Light level threshold in lux"
+        },
+        {
+          "name": "variableName",
+          "jsonField": "variableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Integer/decimal variable to use as the lux threshold instead of m_lightLevelFloat",
+          "emit": "variableName",
+          "dictPathField": "varDictionaryKeys"
+        },
+        {
+          "name": "varDictionaryKeys",
+          "jsonField": "varDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary path for variable",
+          "filledBy": "variableName"
         }
       ]
     },
@@ -13704,7 +14286,8 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Variable name for dynamic time"
+          "description": "Variable name for dynamic time",
+          "dictPathField": "varDictionaryKeys"
         },
         {
           "name": "allowRunning",
@@ -13741,6 +14324,15 @@
           "required": false,
           "default": true,
           "description": "Check the time value (vs just checking state)"
+        },
+        {
+          "name": "varDictionaryKeys",
+          "jsonField": "varDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary path for variable name",
+          "filledBy": "variableName"
         }
       ]
     },
@@ -14426,6 +15018,68 @@
           "positional": true
         }
       ]
+    },
+    {
+      "name": "triggerEnabled",
+      "classType": "TriggerEnabledConstraint",
+      "category": "constraint",
+      "status": "callable",
+      "description": "Check if a specific trigger within a macro is currently enabled or disabled (as set by DisableTriggerAction)",
+      "params": [
+        {
+          "name": "option",
+          "jsonField": "option",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": true,
+          "constants": [
+            {
+              "name": "TRIGGER_ENABLED",
+              "value": 0,
+              "label": "Trigger enabled"
+            },
+            {
+              "name": "TRIGGER_DISABLED",
+              "value": 1,
+              "label": "Trigger disabled"
+            }
+          ],
+          "description": "trigger is enabled or disabled",
+          "positional": true
+        },
+        {
+          "name": "triggerGuid",
+          "jsonField": "triggerGuid",
+          "schemaType": "long",
+          "kind": "int",
+          "required": true,
+          "description": "SIGUID of the trigger to check"
+        },
+        {
+          "name": "macroGuid",
+          "jsonField": "macroGuid",
+          "schemaType": "long",
+          "kind": "int",
+          "required": true,
+          "description": "GUID of the macro containing the trigger (-1 = this macro)"
+        },
+        {
+          "name": "macroName",
+          "jsonField": "macroName",
+          "schemaType": "str",
+          "kind": "string",
+          "required": false,
+          "description": "the macro (for display purposes) name, 'this_macro' when macroGuid is -1"
+        },
+        {
+          "name": "triggerName",
+          "jsonField": "triggerName",
+          "schemaType": "str",
+          "kind": "string",
+          "required": false,
+          "description": "the trigger (for display purposes) name"
+        }
+      ]
     }
   ],
   "actions": [
@@ -14880,6 +15534,11 @@
               "name": "OPTION_USE_CLOUD_API",
               "value": 10,
               "label": "OPTION_USE_CLOUD_API"
+            },
+            {
+              "name": "OPTION_USE_LOCAL_MODEL",
+              "value": 20,
+              "label": "OPTION_USE_LOCAL_MODEL (on-device downloaded model; user must download it in the action config before it runs)"
             }
           ],
           "description": "LLM option: use local Gemini or cloud API provider"
@@ -14971,6 +15630,26 @@
           "requiredWhen": null,
           "usedWhen": "providerIndex=6",
           "description": "HashMap<String, String> mapping provider name to encrypted server URL. Required for Custom Server. Full OpenAI-compatible chat/completions endpoint, e.g. DeepSeek=https://api.deepseek.com/v1/chat/completions, Qwen=https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions, Kimi=https://api.moonshot.ai/v1/chat/completions, Z.ai=https://api.z.ai/api/paas/v4/chat/completions. A bare base URL (no /chat/completions) gets /v1/chat/completions appended automatically."
+        },
+        {
+          "name": "localModelId",
+          "jsonField": "localModelId",
+          "schemaType": "str",
+          "kind": "string",
+          "required": false,
+          "usedWhen": "option=20",
+          "default": "qwen3_0_6b",
+          "description": "Downloaded model id. The list is updated remotely, so prefer the default qwen3_0_6b (small, runs on most devices) unless the user names a model; larger examples: qwen3_5_2b (~2 GB), gemma4_e2b (~2.6 GB, better quality), gemma4_e4b (~3.7 GB, best quality, high-end devices only)"
+        },
+        {
+          "name": "disableForegroundSwitch",
+          "jsonField": "disableForegroundSwitch",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "option=0",
+          "default": false,
+          "description": "true = never bring MacroDroid to the foreground for Gemini Nano, so it fails when run in the background"
         }
       ]
     },
@@ -15314,8 +15993,7 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "",
-          "dictPathField": "xDictionaryKeys"
+          "description": ""
         },
         {
           "name": "xPosition",
@@ -15608,7 +16286,7 @@
           "required": false,
           "emit": "variableName",
           "description": "",
-          "dictPathField": "yDictionaryKeys"
+          "dictPathField": "xDictionaryKeys"
         },
         {
           "name": "yVarName",
@@ -15618,7 +16296,7 @@
           "required": false,
           "emit": "variableName",
           "description": "",
-          "dictPathField": "widthDictionaryKeys"
+          "dictPathField": "yDictionaryKeys"
         },
         {
           "name": "widthVarName",
@@ -15628,7 +16306,7 @@
           "required": false,
           "emit": "variableName",
           "description": "",
-          "dictPathField": "heightDictionaryKeys"
+          "dictPathField": "widthDictionaryKeys"
         },
         {
           "name": "heightVarName",
@@ -15638,7 +16316,7 @@
           "required": false,
           "emit": "variableName",
           "description": "",
-          "dictPathField": "opacityDictionaryKeys"
+          "dictPathField": "heightDictionaryKeys"
         },
         {
           "name": "opacityVarName",
@@ -15647,7 +16325,8 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": ""
+          "description": "",
+          "dictPathField": "opacityDictionaryKeys"
         },
         {
           "name": "xDictionaryKeys",
@@ -15656,7 +16335,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "",
-          "filledBy": "optionVarName"
+          "filledBy": "xVarName"
         },
         {
           "name": "yDictionaryKeys",
@@ -15665,7 +16344,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "",
-          "filledBy": "xVarName"
+          "filledBy": "yVarName"
         },
         {
           "name": "widthDictionaryKeys",
@@ -15674,7 +16353,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "",
-          "filledBy": "yVarName"
+          "filledBy": "widthVarName"
         },
         {
           "name": "heightDictionaryKeys",
@@ -15683,7 +16362,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "",
-          "filledBy": "widthVarName"
+          "filledBy": "heightVarName"
         },
         {
           "name": "opacityDictionaryKeys",
@@ -15692,7 +16371,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "",
-          "filledBy": "heightVarName"
+          "filledBy": "opacityVarName"
         },
         {
           "name": "drawOverSystemApps",
@@ -16496,7 +17175,8 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Name of the integer or decimal variable (value 0-100) driving the progress ring. Required when progressMode is true. The ring updates live as the variable changes."
+          "description": "Name of the integer or decimal variable (value 0-100) driving the progress ring. Required when progressMode is true. The ring updates live as the variable changes.",
+          "dictPathField": "progressDictionaryKeys"
         },
         {
           "name": "horizontalPositionPercent",
@@ -16576,6 +17256,24 @@
           "required": false,
           "default": false,
           "description": "Draw over lock screen/system apps (requires accessibility service)"
+        },
+        {
+          "name": "progressDictionaryKeys",
+          "jsonField": "progressDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Key path when progressVariableName is a dictionary or array holding the number",
+          "filledBy": "progressVariableName"
+        },
+        {
+          "name": "showOutline",
+          "jsonField": "showOutline",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Draw a thin black outline around the outside of the ring so light colours stay visible on light backgrounds."
         }
       ]
     },
@@ -16834,8 +17532,7 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Variable name for region X (overrides regionX)",
-          "dictPathField": "booleanResultVarKeys"
+          "description": "Variable name for region X (overrides regionX)"
         },
         {
           "name": "regionYVarName",
@@ -16844,8 +17541,7 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Variable name for region Y (overrides regionY)",
-          "dictPathField": "dictionaryOutVarKeys"
+          "description": "Variable name for region Y (overrides regionY)"
         },
         {
           "name": "regionWidthVarName",
@@ -16907,7 +17603,8 @@
           "required": true,
           "emit": "variableName",
           "description": "Boolean variable to store whether image was found (true/false). Can be a dictionary/array variable when combined with booleanResultVarKeys",
-          "positional": true
+          "positional": true,
+          "dictPathField": "booleanResultVarKeys"
         },
         {
           "name": "booleanResultVarKeys",
@@ -16916,7 +17613,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "Dictionary keys for boolean result variable (when storing into a dictionary/array key)",
-          "filledBy": "regionXVarName"
+          "filledBy": "booleanResultVarName"
         },
         {
           "name": "dictionaryOutVarName",
@@ -16925,7 +17622,8 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Dictionary variable to store match info. Keys: centerX (int), centerY (int), startX (int), startY (int), endX (int), endY (int), bounds (str, e.g. '(927, 1330) - (1053, 1456)'), matchPercent (int, 0-100). Values are -1 / empty when no meaningful match"
+          "description": "Dictionary variable to store match info. Keys: centerX (int), centerY (int), startX (int), startY (int), endX (int), endY (int), bounds (str, e.g. '(927, 1330) - (1053, 1456)'), matchPercent (int, 0-100). Values are -1 / empty when no meaningful match",
+          "dictPathField": "dictionaryOutVarKeys"
         },
         {
           "name": "dictionaryOutVarKeys",
@@ -16934,7 +17632,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "Dictionary keys for output variable",
-          "filledBy": "regionYVarName"
+          "filledBy": "dictionaryOutVarName"
         }
       ]
     },
@@ -16972,8 +17670,7 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Variable name for X coordinate (overrides xLocation)",
-          "dictPathField": "dictionaryOutVarKeys"
+          "description": "Variable name for X coordinate (overrides xLocation)"
         },
         {
           "name": "yVarName",
@@ -16982,8 +17679,7 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Variable name for Y coordinate (overrides yLocation)",
-          "dictPathField": "booleanResultVarKeys"
+          "description": "Variable name for Y coordinate (overrides yLocation)"
         },
         {
           "name": "dictionaryOutVarName",
@@ -16992,7 +17688,8 @@
           "kind": "variable",
           "required": true,
           "emit": "variableName",
-          "description": "Dictionary variable to store color info (RGB values, hex)"
+          "description": "Dictionary variable to store color info (RGB values, hex)",
+          "dictPathField": "dictionaryOutVarKeys"
         },
         {
           "name": "dictionaryOutVarKeys",
@@ -17001,7 +17698,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "Dictionary keys for output variable",
-          "filledBy": "xVarName"
+          "filledBy": "dictionaryOutVarName"
         },
         {
           "name": "usePercentForLocation",
@@ -17019,7 +17716,8 @@
           "kind": "variable",
           "required": false,
           "emit": "variableName",
-          "description": "Boolean variable to store success/failure state (true if screenshot succeeded)"
+          "description": "Boolean variable to store success/failure state (true if screenshot succeeded)",
+          "dictPathField": "booleanResultVarKeys"
         },
         {
           "name": "booleanResultVarKeys",
@@ -17028,7 +17726,7 @@
           "kind": "dictPath",
           "required": false,
           "description": "Dictionary keys for boolean result variable",
-          "filledBy": "yVarName"
+          "filledBy": "booleanResultVarName"
         }
       ]
     },
@@ -18319,6 +19017,78 @@
           "default": 30,
           "unit": "s",
           "description": "cancelAfterTimeout=true)"
+        },
+        {
+          "name": "htmlFormat",
+          "jsonField": "htmlFormat",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Render the title and message as HTML (e.g. <b>, <i>, <u>, <font color='#FF0000'>, <br>). Off by default so plain text containing < or & displays literally"
+        },
+        {
+          "name": "useCustomColors",
+          "jsonField": "useCustomColors",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Apply textColor/bgColor (and colour variables) to the dialog. When false the app theme colours are used"
+        },
+        {
+          "name": "textColor",
+          "jsonField": "textColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Title, message and button text colour as signed ARGB int (e.g. -1 = white, -16777216 = black). Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "bgColor",
+          "jsonField": "bgColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Dialog background colour as signed ARGB int. Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "textColorVariable",
+          "jsonField": "textColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the text colour at run time (overrides textColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "bgColorVariable",
+          "jsonField": "bgColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the background colour at run time (overrides bgColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "dialogWidthPercent",
+          "jsonField": "dialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border"
+        },
+        {
+          "name": "dialogWidthVariable",
+          "jsonField": "dialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides dialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -19736,6 +20506,78 @@
           "default": 30,
           "unit": "s",
           "description": "Timeout in seconds before auto-cancel (if cancelAfterTimeout is true)"
+        },
+        {
+          "name": "htmlFormat",
+          "jsonField": "htmlFormat",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Render the title and message as HTML (e.g. <b>, <i>, <u>, <font color='#FF0000'>, <br>). Off by default so plain text containing < or & displays literally"
+        },
+        {
+          "name": "useCustomColors",
+          "jsonField": "useCustomColors",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Apply textColor/bgColor (and colour variables) to the dialog. When false the app theme colours are used"
+        },
+        {
+          "name": "textColor",
+          "jsonField": "textColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Title, message and button text colour as signed ARGB int (e.g. -1 = white, -16777216 = black). Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "bgColor",
+          "jsonField": "bgColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Dialog background colour as signed ARGB int. Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "textColorVariable",
+          "jsonField": "textColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the text colour at run time (overrides textColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "bgColorVariable",
+          "jsonField": "bgColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the background colour at run time (overrides bgColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "dialogWidthPercent",
+          "jsonField": "dialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border"
+        },
+        {
+          "name": "dialogWidthVariable",
+          "jsonField": "dialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides dialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -20617,6 +21459,15 @@
           "required": false,
           "default": false,
           "description": "Draw over lock screen/system apps (requires accessibility service)"
+        },
+        {
+          "name": "useScreenCoordinates",
+          "jsonField": "useScreenCoordinates",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Always set true. Location = top-left of the button in full-screen coordinates (status bar included), same as UI Interaction X,Y clicks; percent spans 0 (left/top edge) to 100 (right/bottom edge). false = legacy placement"
         }
       ]
     },
@@ -21087,6 +21938,79 @@
           "required": false,
           "default": false,
           "description": "When enabled, updates the X/Y position variables with the new position (0-100) after dragging the floating text"
+        },
+        {
+          "name": "enableBorder",
+          "jsonField": "enableBorder",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Draw a border around the floating text"
+        },
+        {
+          "name": "borderColor",
+          "jsonField": "borderColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": -1,
+          "description": "ARGB border colour (when enableBorder)"
+        },
+        {
+          "name": "borderWidth",
+          "jsonField": "borderWidth",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 2,
+          "range": "1-12",
+          "description": "dp border thickness (when enableBorder)"
+        },
+        {
+          "name": "textSizeVariable",
+          "jsonField": "textSizeVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the text size (sp, 6-200) (re-read about once a second while shown, so the floating text updates when the variable changes); overrides textSize",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "paddingVariable",
+          "jsonField": "paddingVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the padding (dp, 0-200) (re-read about once a second while shown, so the floating text updates when the variable changes); overrides padding",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "cornersVariable",
+          "jsonField": "cornersVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the corner radius (dp, 0-500) (re-read about once a second while shown, so the floating text updates when the variable changes); overrides corners",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "borderWidthVariable",
+          "jsonField": "borderWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the border thickness (dp, 1-50) (re-read about once a second while shown, so the floating text updates when the variable changes); overrides borderWidth. Only used when enableBorder=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "alphaVariable",
+          "jsonField": "alphaVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the opacity (%, 0-100) (re-read about once a second while shown, so the floating text updates when the variable changes); overrides alpha.",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -22019,6 +22943,25 @@
           "required": false,
           "default": false,
           "description": "Force screen refresh before searching"
+        },
+        {
+          "name": "locationVariableName",
+          "jsonField": "locationVariableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Dictionary variable to store element location",
+          "emit": "variableName",
+          "dictPathField": "locationDictionaryKeys"
+        },
+        {
+          "name": "locationDictionaryKeys",
+          "jsonField": "locationDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary keys for location variable",
+          "filledBy": "locationVariableName"
         }
       ]
     },
@@ -22768,6 +23711,78 @@
           "required": false,
           "default": false,
           "description": "Suppress logging if cancelled"
+        },
+        {
+          "name": "htmlFormat",
+          "jsonField": "htmlFormat",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Render the title and message as HTML (e.g. <b>, <i>, <u>, <font color='#FF0000'>, <br>). Off by default so plain text containing < or & displays literally"
+        },
+        {
+          "name": "useCustomColors",
+          "jsonField": "useCustomColors",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Apply textColor/bgColor (and colour variables) to the dialog. When false the app theme colours are used"
+        },
+        {
+          "name": "textColor",
+          "jsonField": "textColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Title, message and button text colour as signed ARGB int (e.g. -1 = white, -16777216 = black). Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "bgColor",
+          "jsonField": "bgColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Dialog background colour as signed ARGB int. Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "textColorVariable",
+          "jsonField": "textColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the text colour at run time (overrides textColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "bgColorVariable",
+          "jsonField": "bgColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the background colour at run time (overrides bgColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "dialogWidthPercent",
+          "jsonField": "dialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border"
+        },
+        {
+          "name": "dialogWidthVariable",
+          "jsonField": "dialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides dialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -22900,6 +23915,15 @@
           "usedWhen": "option=1",
           "default": false,
           "description": "taking photo"
+        },
+        {
+          "name": "disableForegroundSwitch",
+          "jsonField": "disableForegroundSwitch",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = never bring MacroDroid to the foreground, so the action fails when run in the background"
         }
       ]
     },
@@ -23317,15 +24341,6 @@
           "interpolation": true,
           "description": "JavaScript code to execute",
           "positional": true
-        },
-        {
-          "name": "blockNextAction",
-          "jsonField": "blockNextAction",
-          "schemaType": "bool",
-          "kind": "bool",
-          "required": false,
-          "default": true,
-          "description": "Block next action until script completes"
         },
         {
           "name": "stringVariableName",
@@ -24638,6 +25653,50 @@
           "required": false,
           "default": false,
           "description": "custom colors have been configured"
+        },
+        {
+          "name": "disableLinkDetection",
+          "jsonField": "disableLinkDetection",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Stop text that looks like a web address or email (e.g. a package name such as com.example.pro) being turned into a clickable link. HTML <a href> links still work"
+        },
+        {
+          "name": "useCustomLinkColor",
+          "jsonField": "useCustomLinkColor",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Show links in linkColor instead of the default link colour (only applies while link detection is on)"
+        },
+        {
+          "name": "linkColor",
+          "jsonField": "linkColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "description": "Link colour (ARGB) used when useCustomLinkColor is true"
+        },
+        {
+          "name": "dialogWidthPercent",
+          "jsonField": "dialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border"
+        },
+        {
+          "name": "dialogWidthVariable",
+          "jsonField": "dialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides dialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -25112,6 +26171,41 @@
           "required": false,
           "default": false,
           "description": "no auto group"
+        },
+        {
+          "name": "conversationStyle",
+          "jsonField": "conversationStyle",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Android 16+: show as a conversation, never auto grouped. Ignored when group is set or with liveNotification"
+        },
+        {
+          "name": "persistentNotification",
+          "jsonField": "persistentNotification",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "ongoing; stays until tapped or cleared by a clearOnPress button; not removed by Clear all (swipeable on Android 14+)"
+        },
+        {
+          "name": "reshowIfDismissed",
+          "jsonField": "reshowIfDismissed",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "requires persistentNotification; silently re-posts if swiped away (Android 14+)"
+        },
+        {
+          "name": "largeIcon",
+          "jsonField": "largeIcon",
+          "schemaType": "obj",
+          "kind": "rawObject",
+          "required": false,
+          "description": "image on the right of the notification (e.g. contact photo or source app icon). Omit for none."
         }
       ]
     },
@@ -25158,6 +26252,11 @@
               "name": "CLICK_ACTION_5",
               "value": 5,
               "label": "Click action 5"
+            },
+            {
+              "name": "CLICK_BUTTON_BY_TEXT",
+              "value": 6,
+              "label": "Click button specified by actionText"
             }
           ],
           "description": "Action type",
@@ -25170,7 +26269,8 @@
           "kind": "app",
           "required": false,
           "companion": "applicationName",
-          "description": "Package name of app to match"
+          "description": "Package name of app to match",
+          "usedWhen": "matchAppByText=false"
         },
         {
           "name": "applicationName",
@@ -25178,7 +26278,8 @@
           "schemaType": "str",
           "kind": "appName",
           "required": false,
-          "description": "Application display name"
+          "description": "Application display name",
+          "usedWhen": "matchAppByText=false"
         },
         {
           "name": "matchText",
@@ -25363,6 +26464,36 @@
           "usedWhen": "matchById",
           "interpolation": true,
           "description": "Notification ID to match (supports magic text, e.g. a variable holding the ID or {not_id} captured from a NotificationTrigger). For notifications shown via NotificationAction use the same value as its notificationIdString - the internal ID offset is handled automatically"
+        },
+        {
+          "name": "actionText",
+          "jsonField": "actionText",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "usedWhen": "actionsOption=6",
+          "interpolation": true,
+          "description": "Button to click, resolved at run time (supports magic text e.g. a variable). A number clicks by position (0 = notification content, 1 = first action button, any count). Otherwise matches the action button label case-insensitively (exact match first, then contains) e.g. 'Mark as read"
+        },
+        {
+          "name": "matchAppByText",
+          "jsonField": "matchAppByText",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "useNotificationTrigger=false",
+          "default": false,
+          "description": "Pick the app at run time from appText instead of the fixed packageName/applicationName. Default false"
+        },
+        {
+          "name": "appText",
+          "jsonField": "appText",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "usedWhen": "matchAppByText",
+          "interpolation": true,
+          "description": "App to match, resolved at run time (supports magic text e.g. a variable). Package name or app display name (case-insensitive); comma separate to match several apps"
         }
       ]
     },
@@ -25733,6 +26864,24 @@
           "required": false,
           "interpolation": true,
           "description": "Path for All Files Access"
+        },
+        {
+          "name": "mimeTypeOverride",
+          "jsonField": "mimeTypeOverride",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "description": "MIME type to open the file as (e.g. image/*, video/*, application/pdf). Blank = detect from file extension/provider"
+        },
+        {
+          "name": "useSystemDefaultApp",
+          "jsonField": "useSystemDefaultApp",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = let Android open the file with the default app for its type (m_packageName/m_className/m_appName ignored)"
         }
       ]
     },
@@ -26025,6 +27174,78 @@
           "required": false,
           "default": false,
           "description": "Continue macro execution if back button is pressed"
+        },
+        {
+          "name": "disableHtml",
+          "jsonField": "disableHtml",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Show the title and message as plain text. Default false = HTML (e.g. <b>, <i>, <font color='#FF0000'>, <br>). Set true for plain text containing < or & (matches the app default for new actions)"
+        },
+        {
+          "name": "useCustomColors",
+          "jsonField": "useCustomColors",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Apply textColor/bgColor (and colour variables) to the dialog. When false the app theme colours are used"
+        },
+        {
+          "name": "textColor",
+          "jsonField": "textColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Title, message and button text colour as signed ARGB int (e.g. -1 = white, -16777216 = black). Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "bgColor",
+          "jsonField": "bgColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Dialog background colour as signed ARGB int. Only used when useCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "textColorVariable",
+          "jsonField": "textColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the text colour at run time (overrides textColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "bgColorVariable",
+          "jsonField": "bgColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the background colour at run time (overrides bgColor). Only used when useCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "dialogWidthPercent",
+          "jsonField": "dialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border"
+        },
+        {
+          "name": "dialogWidthVariable",
+          "jsonField": "dialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides dialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -26518,6 +27739,15 @@
           "usedWhen": "useAllFilesAccess",
           "interpolation": true,
           "description": "Filename for All Files access mode (null when not using All Files Access)"
+        },
+        {
+          "name": "isRingtone",
+          "jsonField": "isRingtone",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true when m_filePath is a system ringtone title, false (default) for a system notification sound title"
         }
       ]
     },
@@ -26611,6 +27841,15 @@
             }
           ],
           "description": ""
+        },
+        {
+          "name": "disableForegroundSwitch",
+          "jsonField": "disableForegroundSwitch",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = never bring MacroDroid to the foreground, so the action fails when run in the background"
         }
       ]
     },
@@ -27836,6 +29075,15 @@
             }
           ],
           "description": ""
+        },
+        {
+          "name": "disableForegroundSwitch",
+          "jsonField": "disableForegroundSwitch",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = never bring MacroDroid to the foreground, so the action fails when run in the background"
         }
       ]
     },
@@ -28246,6 +29494,51 @@
             }
           ],
           "description": "Alignment of the dialog title/message text"
+        },
+        {
+          "name": "dialogWidthPercent",
+          "jsonField": "dialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border"
+        },
+        {
+          "name": "dialogWidthVariable",
+          "jsonField": "dialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides dialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "htmlFormat",
+          "jsonField": "htmlFormat",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Render the title/message as HTML (e.g. <b>, <i>, <u>, <font color='#FF0000'>, <br>). Off by default so plain text containing < or & displays literally"
+        },
+        {
+          "name": "textColorVariable",
+          "jsonField": "textColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying textColor at run time",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "bgColorVariable",
+          "jsonField": "bgColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying bgColor at run time",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -29296,6 +30589,31 @@
           "kind": "string",
           "required": false,
           "description": "Bluetooth device alias (friendly name)"
+        },
+        {
+          "name": "controlMechanism",
+          "jsonField": "controlMechanism",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "HELPER_APP",
+              "value": 0,
+              "label": "Helper App"
+            },
+            {
+              "name": "SHIZUKU",
+              "value": 1,
+              "label": "Shizuku"
+            },
+            {
+              "name": "FAKE_TOUCHES",
+              "value": 2,
+              "label": "Fake Touches"
+            }
+          ],
+          "description": "How the action is performed on Android 13+. Default 0 (Helper App, falls back to root/Shizuku). 2 is for Turn On/Off/Toggle only and requires a one-time tile setup on the device, so prefer 0. For Connect/Disconnect Audio Device use 0 or 1 (1 connects all of the device's profiles, like tapping it in Bluetooth settings)"
         }
       ]
     },
@@ -29441,6 +30759,31 @@
           ],
           "description": "Mobile data state",
           "positional": true
+        },
+        {
+          "name": "controlMechanism",
+          "jsonField": "controlMechanism",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "ROOT_ADB_HACK",
+              "value": 0,
+              "label": "Root/ADB hack"
+            },
+            {
+              "name": "SHIZUKU",
+              "value": 1,
+              "label": "Shizuku"
+            },
+            {
+              "name": "FAKE_TOUCHES",
+              "value": 2,
+              "label": "Fake Touches"
+            }
+          ],
+          "description": "How mobile data is switched. Default 0 (root, then Shizuku if running, then the WRITE_SECURE_SETTINGS ADB hack). 2 requires a one-time tile setup on the device, so prefer 0"
         }
       ]
     },
@@ -30591,6 +31934,78 @@
           "kind": "int",
           "required": false,
           "description": "manual key type"
+        },
+        {
+          "name": "userPromptHtmlFormat",
+          "jsonField": "userPromptHtmlFormat",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "m_userPrompt=true: render the prompt title and message as HTML (e.g. <b>, <i>, <u>, <font color='#FF0000'>, <br>). Off by default so plain text containing < or & displays literally"
+        },
+        {
+          "name": "userPromptUseCustomColors",
+          "jsonField": "userPromptUseCustomColors",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "m_userPrompt=true: apply userPromptTextColor/userPromptBgColor (and colour variables) to the prompt. When false the theme colours are used"
+        },
+        {
+          "name": "userPromptTextColor",
+          "jsonField": "userPromptTextColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Prompt title, message, input and button text colour as signed ARGB int (e.g. -1 = white, -16777216 = black). Only used when userPromptUseCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "userPromptBgColor",
+          "jsonField": "userPromptBgColor",
+          "schemaType": "int",
+          "kind": "color",
+          "required": false,
+          "default": 2147483647,
+          "description": "Prompt background colour as signed ARGB int. Only used when userPromptUseCustomColors=true; 2147483647 = theme default"
+        },
+        {
+          "name": "userPromptTextColorVariable",
+          "jsonField": "userPromptTextColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the prompt text colour at run time (overrides userPromptTextColor). Only used when userPromptUseCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "userPromptBgColorVariable",
+          "jsonField": "userPromptBgColorVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Colour variable {variableName, keys?} supplying the prompt background colour at run time (overrides userPromptBgColor). Only used when userPromptUseCustomColors=true",
+          "emit": "variableWithKeys"
+        },
+        {
+          "name": "userPromptDialogWidthPercent",
+          "jsonField": "userPromptDialogWidthPercent",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "default": 95,
+          "description": "Visible dialog width as a percentage of screen width (40-100, multiples of 5). 100 = edge to edge with no border (user prompt dialog)"
+        },
+        {
+          "name": "userPromptDialogWidthVariable",
+          "jsonField": "userPromptDialogWidthVariable",
+          "schemaType": "vardict",
+          "kind": "variable",
+          "required": false,
+          "description": "Optional Integer/Decimal variable {variableName, keys?} supplying the width percentage at run time (overrides userPromptDialogWidthPercent; pinned to 40-100)",
+          "emit": "variableWithKeys"
         }
       ]
     },
@@ -31007,6 +32422,31 @@
           "kind": "int",
           "required": false,
           "description": "Network ID (internal)"
+        },
+        {
+          "name": "controlMechanism",
+          "jsonField": "controlMechanism",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "HELPER_APP",
+              "value": 0,
+              "label": "Helper App"
+            },
+            {
+              "name": "SHIZUKU",
+              "value": 1,
+              "label": "Shizuku"
+            },
+            {
+              "name": "FAKE_TOUCHES",
+              "value": 2,
+              "label": "Fake Touches"
+            }
+          ],
+          "description": "How on/off/toggle is performed on Android 10+ (Turn On/Off/Toggle only). Default 0 (Helper App, falls back to root/Shizuku). 2 requires a one-time tile setup on the device, so prefer 0"
         }
       ]
     },
@@ -31626,6 +33066,15 @@
           "kind": "string",
           "required": false,
           "description": "Specific TTS engine voice name to use (null = let the language pick the voice). Engine specific; falls back to language if the voice is unavailable"
+        },
+        {
+          "name": "dontDuckOtherAudio",
+          "jsonField": "dontDuckOtherAudio",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Do not lower (duck) other apps' audio while speaking"
         }
       ]
     },
@@ -31774,6 +33223,98 @@
           "required": false,
           "default": false,
           "description": "When true the Triggers/Actions/Constraints arrays are omitted from each entry, giving a much smaller summary (useful when the summary will be parsed as JSON)"
+        },
+        {
+          "name": "filterOption",
+          "jsonField": "filterOption",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "ALL",
+              "value": 0,
+              "label": "All"
+            },
+            {
+              "name": "SELECTED_ITEMS",
+              "value": 1,
+              "label": "Selected items (chosen by the user in the UI, do not use when generating)"
+            },
+            {
+              "name": "SELECTED_CATEGORIES",
+              "value": 2,
+              "label": "Selected categories"
+            },
+            {
+              "name": "NAME_MATCHES_PATTERN",
+              "value": 3,
+              "label": "Name matches pattern"
+            }
+          ],
+          "default": "ALL",
+          "description": "Restricts which macros/action blocks are summarised"
+        },
+        {
+          "name": "selectedCategories",
+          "jsonField": "selectedCategories",
+          "schemaType": "arr",
+          "kind": "list",
+          "required": false,
+          "description": "Category names to include when filterOption is 2 (use the Uncategorized name for macros without a category)"
+        },
+        {
+          "name": "namePattern",
+          "jsonField": "namePattern",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "description": "Name pattern used when filterOption is 3. Supports * and ? wildcards, or a regular expression when nameEnableRegex is true"
+        },
+        {
+          "name": "nameMatchOption",
+          "jsonField": "nameMatchOption",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "NAME_MATCHES_PATTERN",
+              "value": 0,
+              "label": "Name matches pattern"
+            },
+            {
+              "name": "NAME_CONTAINS_PATTERN",
+              "value": 1,
+              "label": "Name contains pattern"
+            },
+            {
+              "name": "NAME_DOES_NOT_CONTAIN_PATTERN",
+              "value": 2,
+              "label": "Name does not contain pattern"
+            }
+          ],
+          "default": "NAME_MATCHES_PATTERN",
+          "description": "How namePattern is applied when filterOption is 3"
+        },
+        {
+          "name": "nameEnableRegex",
+          "jsonField": "nameEnableRegex",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Treat namePattern as a regular expression"
+        },
+        {
+          "name": "nameIgnoreCase",
+          "jsonField": "nameIgnoreCase",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Case insensitive name matching (ignored when nameEnableRegex is true)"
         }
       ]
     },
@@ -31881,6 +33422,15 @@
             }
           ],
           "description": ""
+        },
+        {
+          "name": "disableForegroundSwitch",
+          "jsonField": "disableForegroundSwitch",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = never bring MacroDroid to the foreground, so the action fails when run in the background"
         }
       ]
     },
@@ -32632,6 +34182,33 @@
           "required": false,
           "default": false,
           "description": "Preserve multiple spaces in message"
+        },
+        {
+          "name": "textAlignmentRelative",
+          "jsonField": "textAlignmentRelative",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Set by the app on saved actions: textAlignment is Start/Center/End rather than Left/Center/Right. Omit for new actions. When editing, keep it and textAlignment unchanged, or to set a new alignment omit it and use the Left/Center/Right values"
+        },
+        {
+          "name": "cancelPreviousThisMacroOnly",
+          "jsonField": "cancelPreviousThisMacroOnly",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "With cancelPrevious, only cancel toasts shown by this macro (leave other macros' toasts)"
+        },
+        {
+          "name": "disableHtml",
+          "jsonField": "disableHtml",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Show the message as plain text. Default false = HTML (e.g. <b>, <i>, <font color='#FF0000'>). Set true for plain text containing < or & (matches the app default for new actions)"
         }
       ]
     },
@@ -32976,6 +34553,11 @@
               "name": "MICRO_BLIP",
               "value": 12,
               "label": "Micro Blip"
+            },
+            {
+              "name": "CUSTOM",
+              "value": 1000,
+              "label": "Custom"
             }
           ],
           "description": "Vibration pattern",
@@ -32989,6 +34571,14 @@
           "required": false,
           "default": false,
           "description": "Block next actions until vibration completes (default: false)"
+        },
+        {
+          "name": "customPattern",
+          "jsonField": "customPattern",
+          "schemaType": "str",
+          "kind": "string",
+          "required": false,
+          "description": "Only used when m_vibratePattern is 1000. Comma separated list of alternating vibrate and pause durations in milliseconds, starting with a vibration, e.g. \"500,200,500,200,1000,0\" = buzz 500ms, pause 200ms, buzz 500ms, pause 200ms, buzz 1000ms. Max 60000 per value"
         }
       ]
     },
@@ -33619,6 +35209,625 @@
           "required": false,
           "interpolation": true,
           "description": "using All Files Access"
+        }
+      ]
+    },
+    {
+      "name": "getNotifications",
+      "classType": "GetNotificationsAction",
+      "category": "action",
+      "status": "callable",
+      "description": "Read all notifications currently displayed in the status bar into a dictionary or array variable",
+      "params": [
+        {
+          "name": "outputVarName",
+          "jsonField": "outputVarName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": true,
+          "description": "Name of the Dictionary or Array variable to store the notifications in",
+          "emit": "variableName",
+          "positional": true,
+          "dictPathField": "outputDictionaryKeys"
+        },
+        {
+          "name": "outputDictionaryKeys",
+          "jsonField": "outputDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "Dictionary keys for nested output variable path",
+          "filledBy": "outputVarName"
+        },
+        {
+          "name": "allApps",
+          "jsonField": "allApps",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": true,
+          "description": "true (default) reads notifications from every app; false restricts to packageNameList"
+        },
+        {
+          "name": "packageNameList",
+          "jsonField": "packageNameList",
+          "schemaType": "arr",
+          "kind": "appList",
+          "required": false,
+          "usedWhen": "allApps=false",
+          "description": "Package names of the apps to include (or exclude when excludeApps is true)",
+          "companion": "applicationNameList"
+        },
+        {
+          "name": "applicationNameList",
+          "jsonField": "applicationNameList",
+          "schemaType": "arr",
+          "kind": "appName",
+          "required": false,
+          "usedWhen": "allApps=false",
+          "description": "App display names matching packageNameList (for UI)"
+        },
+        {
+          "name": "excludeApps",
+          "jsonField": "excludeApps",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "allApps=false",
+          "default": false,
+          "description": "When true, notifications from the apps in packageNameList are excluded instead of included. Default false"
+        },
+        {
+          "name": "includeOngoing",
+          "jsonField": "includeOngoing",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": true,
+          "description": "Include ongoing/persistent notifications (media players, foreground services etc). Default true"
+        },
+        {
+          "name": "includeGroupSummaries",
+          "jsonField": "includeGroupSummaries",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Include group summary notifications (the collapsed header notification apps post for a bundle, usually duplicating its children). Default false"
+        },
+        {
+          "name": "keyFormat",
+          "jsonField": "keyFormat",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "APP_NAME_TITLE",
+              "value": 0,
+              "label": "App name - Title"
+            },
+            {
+              "name": "TITLE",
+              "value": 1,
+              "label": "Title"
+            },
+            {
+              "name": "GROUPED_BY_APP",
+              "value": 2,
+              "label": "Grouped by app"
+            }
+          ],
+          "description": "Dictionary key format (ignored for Array output). 0 (default): key 'AppName - Title' e.g. 'WhatsApp - John'. 1: key is the title only. 2: nested - top-level key is the app name, each holding a dictionary keyed by title."
+        }
+      ]
+    },
+    {
+      "name": "mcpResponse",
+      "classType": "McpResponseAction",
+      "category": "action",
+      "status": "callable",
+      "description": "Sends a reply to the AI assistant that ran this macro via the AI Tool (MCP) trigger",
+      "params": [
+        {
+          "name": "text",
+          "jsonField": "text",
+          "schemaType": "str",
+          "kind": "text",
+          "required": true,
+          "interpolation": true,
+          "description": "Reply text returned to the AI (use magic text to include results)",
+          "positional": true
+        },
+        {
+          "name": "isError",
+          "jsonField": "isError",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "F Report the reply to the AI as an error"
+        }
+      ]
+    },
+    {
+      "name": "mutex",
+      "classType": "MutexAction",
+      "category": "action",
+      "status": "callable",
+      "description": "Mutex block - only one macro run at a time may execute the actions inside it",
+      "params": [
+        {
+          "name": "mutexName",
+          "jsonField": "mutexName",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "default": "",
+          "description": "Mutex name. Blank = private to this macro",
+          "positional": true
+        },
+        {
+          "name": "waitIfBusy",
+          "jsonField": "waitIfBusy",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": true,
+          "description": "true: wait until free, false: skip the block if in use"
+        },
+        {
+          "name": "timeoutEnabled",
+          "jsonField": "timeoutEnabled",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "waitIfBusy=true",
+          "default": false,
+          "description": "Give up waiting after a timeout"
+        },
+        {
+          "name": "timeoutSeconds",
+          "jsonField": "timeoutSeconds",
+          "schemaType": "int",
+          "kind": "duration",
+          "required": false,
+          "requiredWhen": "timeoutEnabled=true && useVariableTimeout=false",
+          "usedWhen": "timeoutEnabled=true && useVariableTimeout=false",
+          "description": "Timeout in seconds",
+          "unit": "s"
+        },
+        {
+          "name": "useVariableTimeout",
+          "jsonField": "useVariableTimeout",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "timeoutEnabled=true",
+          "default": false,
+          "description": "Read timeout from a variable"
+        },
+        {
+          "name": "timeoutVariableName",
+          "jsonField": "timeoutVariableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "requiredWhen": "useVariableTimeout=true",
+          "usedWhen": "useVariableTimeout=true",
+          "description": "Integer/decimal variable holding the timeout",
+          "emit": "variableName",
+          "dictPathField": "timeoutVariableDictionaryKeys"
+        },
+        {
+          "name": "timeoutVariableDictionaryKeys",
+          "jsonField": "timeoutVariableDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "timeout variable is dictionary",
+          "filledBy": "timeoutVariableName"
+        },
+        {
+          "name": "variableTimeoutUnit",
+          "jsonField": "variableTimeoutUnit",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "requiredWhen": "useVariableTimeout=true",
+          "usedWhen": "useVariableTimeout=true",
+          "constants": [
+            {
+              "name": "SECONDS",
+              "value": 0,
+              "label": "Seconds"
+            },
+            {
+              "name": "MINUTES",
+              "value": 1,
+              "label": "Minutes"
+            },
+            {
+              "name": "HOURS",
+              "value": 2,
+              "label": "Hours"
+            }
+          ],
+          "default": "SECONDS",
+          "description": "Time unit for variable timeout"
+        },
+        {
+          "name": "stopOnTimeout",
+          "jsonField": "stopOnTimeout",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "usedWhen": "timeoutEnabled=true",
+          "default": false,
+          "description": "false: skip the block and continue, true: stop the macro"
+        },
+        {
+          "name": "booleanVariableName",
+          "jsonField": "booleanVariableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "description": "Boolean variable set true if skipped/timed out, false when acquired",
+          "emit": "variableName",
+          "dictPathField": "booleanVarDictionaryKeys"
+        },
+        {
+          "name": "booleanVarDictionaryKeys",
+          "jsonField": "booleanVarDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "boolean variable is dictionary",
+          "filledBy": "booleanVariableName"
+        },
+        {
+          "name": "maxHoldSeconds",
+          "jsonField": "maxHoldSeconds",
+          "schemaType": "int",
+          "kind": "duration",
+          "required": false,
+          "default": 0,
+          "description": "Force release after this many seconds held (0 = no limit). The holder keeps running",
+          "unit": "s"
+        },
+        {
+          "name": "childrenCollapsed",
+          "jsonField": "childrenCollapsed",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "children are collapsed in edit view"
+        }
+      ],
+      "notes": [
+        "Every mutex(...) needs a matching mutexEnd() after the actions it protects: mutex(); ...; mutexEnd();"
+      ]
+    },
+    {
+      "name": "mutexEnd",
+      "classType": "MutexEndAction",
+      "category": "action",
+      "status": "callable",
+      "description": "End of mutex block - closes a MutexAction and releases the mutex",
+      "params": [],
+      "notes": [
+        "Closes the nearest mutex(...)."
+      ]
+    },
+    {
+      "name": "sendDataSMS",
+      "classType": "SendDataSMSAction",
+      "category": "action",
+      "status": "callable",
+      "description": "Send a data SMS (binary / port addressed SMS) to a port on another phone. Silent at both ends - not stored in the messaging app, no notification - and needs no internet, only mobile network service. The receiving phone uses DataSMSReceivedTrigger with the same port. Charged as a normal SMS; some networks do not deliver data SMS.",
+      "params": [
+        {
+          "name": "number",
+          "jsonField": "number",
+          "schemaType": "str",
+          "kind": "text",
+          "required": true,
+          "interpolation": true,
+          "description": "Destination phone number"
+        },
+        {
+          "name": "port",
+          "jsonField": "port",
+          "schemaType": "str",
+          "kind": "text",
+          "required": false,
+          "interpolation": true,
+          "default": "8091",
+          "description": "Destination port 1-65535 as text (magic text allowed, e.g. {data_sms_port})"
+        },
+        {
+          "name": "payload",
+          "jsonField": "payload",
+          "schemaType": "str",
+          "kind": "text",
+          "required": true,
+          "interpolation": true,
+          "description": "Data to send, interpreted according to payloadEncoding"
+        },
+        {
+          "name": "payloadEncoding",
+          "jsonField": "payloadEncoding",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "TEXT",
+              "value": 0,
+              "label": "Text (UTF-8)"
+            },
+            {
+              "name": "HEX",
+              "value": 1,
+              "label": "Hex"
+            },
+            {
+              "name": "BASE64",
+              "value": 2,
+              "label": "Base64"
+            }
+          ],
+          "description": "How payload is converted to bytes. Hex accepts optional spaces/colons between bytes, e.g. '01 ff 2a"
+        },
+        {
+          "name": "simId",
+          "jsonField": "simId",
+          "schemaType": "int",
+          "kind": "int",
+          "required": false,
+          "description": "SIM subscription ID (not a slot index); omit or 0 for the default SIM - real subscription IDs are device-specific so never guess one"
+        },
+        {
+          "name": "waitMode",
+          "jsonField": "waitMode",
+          "schemaType": "int",
+          "kind": "enum",
+          "required": false,
+          "constants": [
+            {
+              "name": "DO_NOT_WAIT",
+              "value": 0,
+              "label": "Do not wait"
+            },
+            {
+              "name": "WAIT_UNTIL_SENT",
+              "value": 1,
+              "label": "Wait until sent"
+            },
+            {
+              "name": "WAIT_FOR_DELIVERY_REPORT",
+              "value": 2,
+              "label": "Wait for delivery report"
+            }
+          ],
+          "description": "Whether the macro waits for the send outcome before continuing"
+        },
+        {
+          "name": "timeoutSeconds",
+          "jsonField": "timeoutSeconds",
+          "schemaType": "int",
+          "kind": "duration",
+          "required": false,
+          "usedWhen": "waitMode=1|2",
+          "default": 60,
+          "description": "Maximum time to wait for the outcome: 10s, 30s, 60s, 120s, 300s or 600s",
+          "unit": "s"
+        },
+        {
+          "name": "resultVariableName",
+          "jsonField": "resultVariableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": false,
+          "usedWhen": "waitMode=1|2",
+          "description": "String variable that receives the result: sent, delivered, send_failed, delivery_failed or timeout",
+          "emit": "variableName",
+          "dictPathField": "resultDictionaryKeys"
+        },
+        {
+          "name": "resultDictionaryKeys",
+          "jsonField": "resultDictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "usedWhen": "waitMode=1|2",
+          "description": "Dictionary keys when the result variable is a dictionary/array entry",
+          "filledBy": "resultVariableName"
+        }
+      ]
+    },
+    {
+      "name": "transcribeAudio",
+      "classType": "TranscribeAudioAction",
+      "category": "action",
+      "status": "callable",
+      "description": "Transcribe the speech in an audio file (MP3, WAV, M4A, OGG, FLAC) to text with Google's on-device speech recognition and store it in a string variable (Android 12+)",
+      "params": [
+        {
+          "name": "folderUri",
+          "jsonField": "folderUri",
+          "schemaType": "str",
+          "kind": "string",
+          "required": true,
+          "description": "SAF tree URI of the folder containing the audio file (set by the folder picker)"
+        },
+        {
+          "name": "folderDisplayName",
+          "jsonField": "folderDisplayName",
+          "schemaType": "str",
+          "kind": "string",
+          "required": false,
+          "description": "Display name of the folder"
+        },
+        {
+          "name": "fileName",
+          "jsonField": "fileName",
+          "schemaType": "str",
+          "kind": "text",
+          "required": true,
+          "interpolation": true,
+          "description": "Audio file name inside the folder, e.g. recording.m4a"
+        },
+        {
+          "name": "languageTag",
+          "jsonField": "languageTag",
+          "schemaType": "str",
+          "kind": "enum",
+          "required": false,
+          "default": "EN_US",
+          "description": "{ar-SA, cmn-Hans-CN, cmn-Hant-TW, da-DK, de-DE, en-US, es-ES, fr-FR, hi-IN, id-ID, it-IT, ja-JP, ko-KR, nl-NL, pl-PL, pt-BR, pt-PT, ru-RU, sv-SE, th-TH, tr-TR, vi-VN} Spoken language",
+          "constants": [
+            {
+              "name": "AR_SA",
+              "value": "ar-SA",
+              "label": "ar-SA"
+            },
+            {
+              "name": "CMN_HANS_CN",
+              "value": "cmn-Hans-CN",
+              "label": "cmn-Hans-CN"
+            },
+            {
+              "name": "CMN_HANT_TW",
+              "value": "cmn-Hant-TW",
+              "label": "cmn-Hant-TW"
+            },
+            {
+              "name": "DA_DK",
+              "value": "da-DK",
+              "label": "da-DK"
+            },
+            {
+              "name": "DE_DE",
+              "value": "de-DE",
+              "label": "de-DE"
+            },
+            {
+              "name": "EN_US",
+              "value": "en-US",
+              "label": "en-US"
+            },
+            {
+              "name": "ES_ES",
+              "value": "es-ES",
+              "label": "es-ES"
+            },
+            {
+              "name": "FR_FR",
+              "value": "fr-FR",
+              "label": "fr-FR"
+            },
+            {
+              "name": "HI_IN",
+              "value": "hi-IN",
+              "label": "hi-IN"
+            },
+            {
+              "name": "ID_ID",
+              "value": "id-ID",
+              "label": "id-ID"
+            },
+            {
+              "name": "IT_IT",
+              "value": "it-IT",
+              "label": "it-IT"
+            },
+            {
+              "name": "JA_JP",
+              "value": "ja-JP",
+              "label": "ja-JP"
+            },
+            {
+              "name": "KO_KR",
+              "value": "ko-KR",
+              "label": "ko-KR"
+            },
+            {
+              "name": "NL_NL",
+              "value": "nl-NL",
+              "label": "nl-NL"
+            },
+            {
+              "name": "PL_PL",
+              "value": "pl-PL",
+              "label": "pl-PL"
+            },
+            {
+              "name": "PT_BR",
+              "value": "pt-BR",
+              "label": "pt-BR"
+            },
+            {
+              "name": "PT_PT",
+              "value": "pt-PT",
+              "label": "pt-PT"
+            },
+            {
+              "name": "RU_RU",
+              "value": "ru-RU",
+              "label": "ru-RU"
+            },
+            {
+              "name": "SV_SE",
+              "value": "sv-SE",
+              "label": "sv-SE"
+            },
+            {
+              "name": "TH_TH",
+              "value": "th-TH",
+              "label": "th-TH"
+            },
+            {
+              "name": "TR_TR",
+              "value": "tr-TR",
+              "label": "tr-TR"
+            },
+            {
+              "name": "VI_VN",
+              "value": "vi-VN",
+              "label": "vi-VN"
+            }
+          ]
+        },
+        {
+          "name": "variableName",
+          "jsonField": "variableName",
+          "schemaType": "str",
+          "kind": "variable",
+          "required": true,
+          "description": "String variable to store the transcription",
+          "emit": "variableName",
+          "dictPathField": "dictionaryKeys"
+        },
+        {
+          "name": "dictionaryKeys",
+          "jsonField": "dictionaryKeys",
+          "schemaType": "dictkeys",
+          "kind": "dictPath",
+          "required": false,
+          "description": "storing in nested location",
+          "filledBy": "variableName"
+        },
+        {
+          "name": "disableForegroundSwitch",
+          "jsonField": "disableForegroundSwitch",
+          "schemaType": "bool",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "true = never bring MacroDroid to the foreground if Android blocks background use"
         }
       ]
     }

@@ -126,7 +126,7 @@ Errors print as `file:line:column: error: message`. The exit code is 1 when a fi
 
 ```
 src/main/resources/.../macroscript-mapping.json
-                                      The command table: all 419 triggers, constraints and actions.
+                                      The command table: all 431 triggers, constraints and actions.
 
 Every Java file, in src/main/java/com/blackholecodes/macroscript:
 

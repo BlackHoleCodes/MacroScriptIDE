@@ -366,6 +366,23 @@ class LanguageFeaturesTest {
         }
 
         @Test
+        void mutexWritesBothItemsInOrder() {
+            JsonNode list = actionList(VARIABLES, "mutex(\"files\", waitIfBusy: false); log(\"x\"); mutexEnd();");
+            assertEquals("MutexAction", list.get(0).path("m_classType").asText());
+            assertEquals("files", list.get(0).path("mutexName").asText());
+            assertFalse(list.get(0).path("waitIfBusy").asBoolean(true));
+            assertEquals("MutexEndAction", list.get(2).path("m_classType").asText());
+        }
+
+        @Test
+        void aVariableWithKeysWritesItsOwnDictionaryPath() {
+            JsonNode overlay = firstAction("animationOverlay(selectedAnimation: {}, xVarName: d[\"k\"]);");
+            assertEquals("d", overlay.path("xVarName").asText());
+            assertTrue(overlay.has("xDictionaryKeys"));
+            assertFalse(overlay.has("yDictionaryKeys"));
+        }
+
+        @Test
         void rawCopiesTheItem() {
             JsonNode raw = firstAction("raw(\"SomeNewAction\", {\"m_value\": 3, \"m_text\": \"${s}\"});");
             assertEquals("SomeNewAction", raw.path("m_classType").asText());
