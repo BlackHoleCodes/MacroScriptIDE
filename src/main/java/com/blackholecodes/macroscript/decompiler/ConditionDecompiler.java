@@ -11,9 +11,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Writes constraint items as MacroScript conditions: variable comparisons, sys value
- * comparisons, {@code triggeredBy(...)}, {@code &&}, {@code ||}, {@code !} and constraint calls.
- * This is the reverse of the compiler's ConditionCompiler.
+ * Writes constraint items as MacroScript conditions: the reverse of the compiler's
+ * ConditionCompiler.
+ *
+ * <p>Where it fits: JSON → decompiler → <b>ConditionDecompiler</b> for each constraint → .ms text.
+ *
+ * <p>For example a MacroDroidVariableConstraint on the int {@code count} with
+ * {@code "m_intValue": 5, "m_intGreaterThan": true} becomes {@code count > 5}; a LogicConstraint
+ * with the OR option becomes {@code a || b}.
  */
 final class ConditionDecompiler {
 
@@ -66,29 +71,45 @@ final class ConditionDecompiler {
 
     private Condition logic(JsonNode constraint) {
         List<Condition> children = new ArrayList<>();
-        constraint.path("m_childConstraints").forEach(child -> children.add(item(child)));
+        for (JsonNode child : constraint.path("m_childConstraints")) {
+            children.add(item(child));
+        }
         if (children.isEmpty()) {
             throw new UnrepresentableException("A LogicConstraint with no children");
         }
-        return switch (constraint.path("m_option").asInt()) {
-            case 0 -> join(children, " && ", Precedence.AND);
-            case 1 -> join(children, " || ", Precedence.OR);
-            case 2 -> atom("xor(" + String.join(", ", children.stream().map(Condition::text).toList()) + ")");
-            case 3 -> {
-                if (children.size() != 1) {
-                    throw new UnrepresentableException("A NOT with more than one child");
-                }
-                yield atom("!" + children.get(0).wrappedFor(Precedence.ATOM));
+        int option = constraint.path("m_option").asInt();
+        if (option == 0) {
+            return join(children, " && ", Precedence.AND);
+        }
+        if (option == 1) {
+            return join(children, " || ", Precedence.OR);
+        }
+        if (option == 2) {
+            List<String> texts = new ArrayList<>();
+            for (Condition child : children) {
+                texts.add(child.text());
             }
-            default -> throw new UnrepresentableException("Unknown LogicConstraint option");
-        };
+            return atom("xor(" + String.join(", ", texts) + ")");
+        }
+        if (option == 3) {
+            if (children.size() != 1) {
+                throw new UnrepresentableException("A NOT with more than one child");
+            }
+            return atom("!" + children.get(0).wrappedFor(Precedence.ATOM));
+        }
+        throw new UnrepresentableException("Unknown LogicConstraint option");
     }
 
     private static Condition join(List<Condition> children, String separator, Precedence precedence) {
         if (children.size() == 1) {
             throw new UnrepresentableException("A logic item with one child");
         }
-        List<String> parts = children.stream().map(c -> c.wrappedFor(Precedence.values()[precedence.ordinal() + 1])).toList();
+        // Each child needs parentheses unless it binds more tightly than this operator.
+        Precedence childPrecedence = Precedence.values()[precedence.ordinal() + 1];
+        List<String> parts = new ArrayList<>();
+        for (Condition child : children) {
+            parts.add(child.wrappedFor(childPrecedence));
+        }
         return new Condition(String.join(separator, parts), precedence);
     }
 
@@ -107,11 +128,12 @@ final class ConditionDecompiler {
         String name = decompilation.variables().register(reference);
         JsonNode keys = constraint.get("dictionaryKeys");
         boolean entry = keys != null && keys.path("keys").isArray() && !keys.path("keys").isEmpty();
-        VarType type = entry
-                ? VarType.fromTypeCode(constraint.path("dictionaryType").asInt(-1)).orElseThrow(
-                        () -> new UnrepresentableException("An entry comparison with no dictionaryType"))
-                : VarType.fromTypeCode(reference.path("m_type").asInt(-1)).orElseThrow(
-                        () -> new UnrepresentableException("A variable with no type"));
+        int typeCode = entry ? constraint.path("dictionaryType").asInt(-1) : reference.path("m_type").asInt(-1);
+        Optional<VarType> foundType = VarType.fromTypeCode(typeCode);
+        if (foundType.isEmpty()) {
+            throw new UnrepresentableException(entry ? "An entry comparison with no dictionaryType" : "A variable with no type");
+        }
+        VarType type = foundType.get();
         String left = entry ? "(" + type.keyword() + ") " + name + decompilation.keySuffix(keys) : name;
         return atom(switch (type) {
             case BOOL -> (constraint.path("m_booleanValue").asBoolean(false) ? "" : "!") + left;
@@ -154,22 +176,27 @@ final class ConditionDecompiler {
         boolean equal = constraint.path("m_stringEqual").asBoolean(false);
         boolean checkCase = constraint.path("checkCase").asBoolean(false);
         boolean regex = constraint.path("enableRegex").asBoolean(false);
-        return switch (comparison) {
-            case 0 -> {
-                if (regex) {
-                    if (!checkCase) {
-                        throw new UnrepresentableException("A case-insensitive regex");
-                    }
-                    yield (equal ? "" : "!") + left + ".matches(" + value + ")";
-                }
-                yield checkCase
-                        ? left + (equal ? " == " : " != ") + value
-                        : (equal ? "" : "!") + left + ".equalsIgnoreCase(" + value + ")";
+        String contains = checkCase ? ".contains(" : ".containsIgnoreCase(";
+        if (comparison == 1) {
+            return left + contains + value + ")";
+        }
+        if (comparison == 2) {
+            return "!" + left + contains + value + ")"; // "excludes"
+        }
+        if (comparison != 0) {
+            throw new UnrepresentableException("Unknown string comparison");
+        }
+        String negation = equal ? "" : "!";
+        if (regex) {
+            if (!checkCase) {
+                throw new UnrepresentableException("A case-insensitive regex");
             }
-            case 1 -> left + (checkCase ? ".contains(" : ".containsIgnoreCase(") + value + ")";
-            case 2 -> "!" + left + (checkCase ? ".contains(" : ".containsIgnoreCase(") + value + ")";
-            default -> throw new UnrepresentableException("Unknown string comparison");
-        };
+            return negation + left + ".matches(" + value + ")";
+        }
+        if (checkCase) {
+            return left + (equal ? " == " : " != ") + value;
+        }
+        return negation + left + ".equalsIgnoreCase(" + value + ")";
     }
 
     // ----- CompareValueConstraint --------------------------------------------------------
@@ -187,19 +214,7 @@ final class ConditionDecompiler {
         String left = compareValueLeft(value1, type);
         if (type == 2) {
             String right = decompilation.textLiteral(value2);
-            return atom(switch (comparison) {
-                case 0, 1 -> {
-                    String negation = comparison == 1 ? "!" : "";
-                    if (regex) {
-                        yield negation + left + ".matches(" + right + ")";
-                    }
-                    yield ignoreCase ? negation + left + ".equalsIgnoreCase(" + right + ")"
-                            : left + (comparison == 0 ? " == " : " != ") + right;
-                }
-                case 4 -> left + (ignoreCase ? ".containsIgnoreCase(" : ".contains(") + right + ")";
-                case 5 -> "!" + left + (ignoreCase ? ".containsIgnoreCase(" : ".contains(") + right + ")";
-                default -> throw new UnrepresentableException("Unsupported text comparison");
-            });
+            return atom(textComparison(comparison, left, right, ignoreCase, regex));
         }
         if (comparison < 0 || comparison > 3) {
             throw new UnrepresentableException("Unsupported comparison");
@@ -207,11 +222,35 @@ final class ConditionDecompiler {
         return atom(left + " " + COMPARE_OPERATORS[comparison] + " " + compareValueRight(value2, type));
     }
 
+    /** A text comparison of a CompareValueConstraint, for example {@code sys.clipboard.contains("x")}. */
+    private static String textComparison(int comparison, String left, String right, boolean ignoreCase, boolean regex) {
+        String contains = ignoreCase ? ".containsIgnoreCase(" : ".contains(";
+        if (comparison == 4) {
+            return left + contains + right + ")";
+        }
+        if (comparison == 5) {
+            return "!" + left + contains + right + ")";
+        }
+        if (comparison != 0 && comparison != 1) {
+            throw new UnrepresentableException("Unsupported text comparison");
+        }
+        String negation = comparison == 1 ? "!" : "";
+        if (regex) {
+            return negation + left + ".matches(" + right + ")";
+        }
+        if (ignoreCase) {
+            return negation + left + ".equalsIgnoreCase(" + right + ")";
+        }
+        return left + (comparison == 0 ? " == " : " != ") + right;
+    }
+
     /** {@code d.containsKey("k")} and the other dict and array checks. */
     private String collectionCondition(int comparison, String value1, String value2) {
-        String collection = decompilation.magicText().wholeReference(value1)
-                .filter(name -> decompilation.variables().isDeclared(name.replaceAll("\\[.*", "")))
-                .orElseThrow(() -> new UnrepresentableException("A dict check on something that is not a variable"));
+        Optional<String> reference = decompilation.magicText().wholeReference(value1);
+        if (reference.isEmpty() || !decompilation.variables().isDeclared(reference.get().replaceAll("\\[.*", ""))) {
+            throw new UnrepresentableException("A dict check on something that is not a variable");
+        }
+        String collection = reference.get();
         String method = switch (comparison) {
             case 6, 7 -> "containsKey";
             case 8, 9 -> "containsValue";

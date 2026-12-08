@@ -21,8 +21,12 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The state of the decompilation of one macro, and the parts of the decompiler that work on
- * it. The parameter kind handlers use the public methods.
+ * Everything the decompiler knows while it decompiles one macro: the mapping, the variables
+ * seen so far, the open for loops and the warnings. Like {@code Compilation} in the compiler,
+ * it is the one "context object" every part of the decompiler gets.
+ *
+ * <p>Where it fits: created by {@link Decompiler} for each macro and handed to every part of
+ * the decompiler.
  *
  * <p>Also in this file: {@link VariableRegistry}, {@link LoopAliases},
  * {@link UnrepresentableException}, {@link ValueContext}.
@@ -84,8 +88,10 @@ public final class Decompilation {
         StringBuilder suffix = new StringBuilder();
         for (JsonNode key : list) {
             Optional<String> source = magicText.keySource(key.asText());
-            suffix.append('[').append(source.orElseThrow(
-                    () -> new UnrepresentableException("The dictionary key " + key + " cannot be written."))).append(']');
+            if (source.isEmpty()) {
+                throw new UnrepresentableException("The dictionary key " + key + " cannot be written.");
+            }
+            suffix.append('[').append(source.get()).append(']');
         }
         return suffix.toString();
     }

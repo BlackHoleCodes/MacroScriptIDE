@@ -3,14 +3,15 @@ package com.blackholecodes.macroscript.ide;
 import com.blackholecodes.macroscript.Log;
 import com.blackholecodes.macroscript.compiler.Compiler.CompileResult;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics;
 import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.EditorTheme;
-import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.Keywords;
 import com.blackholecodes.macroscript.ide.editor.MacroScriptTokenMaker.MacroScriptLanguage;
 import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
 import com.blackholecodes.macroscript.mapping.Mapping.SystemValue;
 import com.blackholecodes.macroscript.mapping.Mapping;
 import com.blackholecodes.macroscript.mapping.ParamSpec;
+import com.blackholecodes.macroscript.parser.Lexer;
 import com.formdev.flatlaf.FlatClientProperties;
 import org.fife.ui.autocomplete.AutoCompletion;
 import org.fife.ui.autocomplete.BasicCompletion;
@@ -51,7 +52,14 @@ import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 /**
- * The editor tabs. Each open file has one tab; a tab can be closed with its close button.
+ * The editor tabs. Each open file has one tab with an RSyntaxTextArea editor; a tab can be
+ * closed with its close button.
+ *
+ * <p>While you type, each editor compiles its text in the background (see
+ * {@link DiagnosticsParser}) and underlines the errors and warnings, the same ones that a build
+ * would report. Ctrl+Space offers commands, keywords and annotations (see
+ * {@link CompletionSetup}); the keywords come from the
+ * {@link com.blackholecodes.macroscript.parser.Lexer}.
  *
  * <p>Also in this file: {@link EditorTab}, {@link EditorServices}, {@link DiagnosticsParser},
  * {@link CompletionSetup}.
@@ -104,12 +112,21 @@ final class EditorTabs extends JTabbedPane {
 
     Optional<EditorTab> find(Path file) {
         Path normalized = file.toAbsolutePath().normalize();
-        return tabs().stream().filter(tab -> normalized.equals(tab.file())).findFirst();
+        for (EditorTab tab : tabs()) {
+            if (normalized.equals(tab.file())) {
+                return Optional.of(tab);
+            }
+        }
+        return Optional.empty();
     }
 
     /** The editor text of an open file, so the compiler can use changes that are not saved. */
     Optional<String> openText(Path file) {
-        return find(file).map(EditorTab::text);
+        Optional<EditorTab> tab = find(file);
+        if (tab.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(tab.get().text());
     }
 
     List<EditorTab> tabs() {
@@ -122,7 +139,13 @@ final class EditorTabs extends JTabbedPane {
 
     /** The files of the open tabs, in tab order. */
     List<Path> openFiles() {
-        return tabs().stream().map(EditorTab::file).filter(java.util.Objects::nonNull).toList();
+        List<Path> files = new ArrayList<>();
+        for (EditorTab tab : tabs()) {
+            if (tab.file() != null) { // a new tab has no file until it is saved
+                files.add(tab.file());
+            }
+        }
+        return files;
     }
 
     /**
@@ -150,7 +173,10 @@ final class EditorTabs extends JTabbedPane {
 
     /** Closes the tab of a file without asking, for example after the file was deleted. */
     void discard(Path file) {
-        find(file).ifPresent(this::remove);
+        Optional<EditorTab> tab = find(file);
+        if (tab.isPresent()) {
+            remove(tab.get());
+        }
     }
 
     void updateTitle(EditorTab tab) {
@@ -162,7 +188,9 @@ final class EditorTabs extends JTabbedPane {
     }
 
     void applyTheme(EditorTheme theme) {
-        tabs().forEach(tab -> tab.applyTheme(theme));
+        for (EditorTab tab : tabs()) {
+            tab.applyTheme(theme);
+        }
     }
 
     private EditorTab tabAt(int index) {
@@ -371,9 +399,13 @@ final class EditorTabs extends JTabbedPane {
                 result.setError(e);
                 return result;
             }
-            List<Diagnostic> diagnostics;
+            List<Diagnostic> diagnostics = new ArrayList<>();
             try {
-                diagnostics = compile.apply(text).diagnostics().stream().filter(this::isForThisFile).toList();
+                for (Diagnostic diagnostic : compile.apply(text).diagnostics()) {
+                    if (isForThisFile(diagnostic)) {
+                        diagnostics.add(diagnostic);
+                    }
+                }
             } catch (RuntimeException e) {
                 // A bug in the compiler must not break the editor. Show it as one message.
                 diagnostics = List.of();
@@ -391,7 +423,7 @@ final class EditorTabs extends JTabbedPane {
                 result.addNotice(notice);
             }
             result.setParseTime(System.currentTimeMillis() - start);
-            long errors = diagnostics.stream().filter(Diagnostic::isError).count();
+            int errors = Diagnostics.countErrors(diagnostics);
             Log.info("Checked " + (file == null ? "an unsaved file" : file.getFileName()) + " in " + result.getParseTime()
                     + " ms: " + errors + " errors, " + (diagnostics.size() - errors) + " warnings");
             result.setParsedLines(0, root.getElementCount() - 1);
@@ -446,7 +478,7 @@ final class EditorTabs extends JTabbedPane {
                     return Character.isLetterOrDigit(ch) || ch == '_' || ch == '.' || ch == '@';
                 }
             };
-            for (String keyword : Keywords.all()) {
+            for (String keyword : Lexer.keywords()) {
                 provider.addCompletion(new BasicCompletion(provider, keyword, "keyword"));
             }
             for (String annotation : FILE_ANNOTATIONS) {
@@ -490,7 +522,7 @@ final class EditorTabs extends JTabbedPane {
                         .append(param.positional() ? " (can be unnamed)" : "")
                         .append(": ").append(param.kind().name().toLowerCase(java.util.Locale.ROOT));
                 if (!param.constants().isEmpty() && param.constants().size() <= 12) {
-                    html.append(" — ").append(String.join(", ", param.constants().stream().map(c -> c.name()).toList()));
+                    html.append(" — ").append(String.join(", ", param.constantNames()));
                 }
                 html.append("<br>");
             }

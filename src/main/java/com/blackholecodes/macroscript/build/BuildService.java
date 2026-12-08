@@ -9,7 +9,7 @@ import com.blackholecodes.macroscript.compiler.Compiler;
 import com.blackholecodes.macroscript.decompiler.Decompiler.DecompileResult;
 import com.blackholecodes.macroscript.decompiler.Decompiler.DecompiledFile;
 import com.blackholecodes.macroscript.decompiler.Decompiler;
-import com.blackholecodes.macroscript.parser.SourceParser;
+import com.blackholecodes.macroscript.parser.Parser;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,8 +20,13 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Compiles {@code .ms} files to JSON files and decompiles exports to {@code .ms} files.
- * The IDE and the command line both use this class, so they behave the same way.
+ * Compiles {@code .ms} files to {@code .json} files on disk, and decompiles exports to
+ * {@code .ms} files. The IDE's Build menu and the command line both use this class, so they
+ * behave the same way.
+ *
+ * <p>Where it fits: around the compiler and decompiler, which work on text in memory; this
+ * class reads and writes the files. For example building {@code examples/WiFi Scheduler.ms}
+ * writes {@code out/WiFi Scheduler.json}.
  *
  * <p>Also in this file: {@link BuildResult}.
  */
@@ -66,7 +71,7 @@ public final class BuildService {
     public List<Path> macroFiles(Path projectRoot) throws IOException {
         List<Path> macros = new ArrayList<>();
         for (Path file : SourceFiles.find(projectRoot)) {
-            MacroFile parsed = SourceParser.parse(Files.readString(file)).file();
+            MacroFile parsed = Parser.parse(Files.readString(file)).file();
             if (!parsed.isActionBlock()) {
                 macros.add(file);
             }

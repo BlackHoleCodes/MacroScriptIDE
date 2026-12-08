@@ -15,7 +15,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Creates MacroDroid items and sets the fields that every item has.
+ * Small helpers for building MacroDroid JSON items. Every trigger, constraint and action in an
+ * export is an "item": a JSON object with an {@code m_classType} (what it is, for example
+ * {@code "SetWifiAction"}), an {@code m_SIGUID} (a unique ID) and its own fields.
+ *
+ * <p>Where it fits: used by every part of the compiler that writes JSON.
  *
  * <p>Also in this file: {@link ConstraintList}, {@link JsonPaths}, {@link DictionaryKeys},
  * {@link JsonText}.
@@ -65,7 +69,9 @@ public final class Items {
 
         public ArrayNode toJson() {
             ArrayNode array = JsonNodeFactory.instance.arrayNode();
-            items.forEach(array::add);
+            for (ObjectNode item : items) {
+                array.add(item);
+            }
             return array;
         }
     }
@@ -138,7 +144,9 @@ public final class Items {
 
         public static ArrayNode list(List<String> keys) {
             ArrayNode array = JsonNodeFactory.instance.arrayNode();
-            keys.forEach(array::add);
+            for (String key : keys) {
+                array.add(key);
+            }
             return array;
         }
 

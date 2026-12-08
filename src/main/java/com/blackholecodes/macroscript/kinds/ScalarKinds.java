@@ -23,8 +23,13 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The handlers of the parameter kinds that hold one plain value: bool, int, decimal,
- * string, text, enum, flags, duration, color and the fixed fields.
+ * The handlers of the parameter kinds that hold one plain value: bool, int, decimal, string,
+ * text, enum, flags, duration, color and the fixed fields. See {@link ParamKinds} for how
+ * handlers are used.
+ *
+ * <p>For example the ENUM handler turns {@code TURN_ON} into the number that the mapping file
+ * gives for that constant, and the FLAGS handler turns {@code [MON, WED]} into an array of
+ * seven booleans, one per day.
  *
  * <p>Also in this file: {@link BoolKind}, {@link IntKind}, {@link DecimalKind},
  * {@link StringKind}, {@link TextKind}, {@link EnumKind}, {@link FlagsKind}, {@link DurationKind},
@@ -89,10 +94,13 @@ final class ScalarKinds {
 
         @Override
         public void compile(ArgumentContext argument) {
-            switch (argument.value()) {
-                case Expr.DecimalLiteral d -> argument.write(argument.json().numberNode(d.value()));
-                case Expr.IntLiteral i -> argument.write(argument.json().numberNode((double) i.value()));
-                default -> argument.error("needs a number, for example 1.5.");
+            Expr value = argument.value();
+            if (value instanceof Expr.DecimalLiteral number) {
+                argument.write(argument.json().numberNode(number.value()));
+            } else if (value instanceof Expr.IntLiteral number) {
+                argument.write(argument.json().numberNode((double) number.value()));
+            } else {
+                argument.error("needs a number, for example 1.5.");
             }
         }
 
@@ -140,8 +148,10 @@ final class ScalarKinds {
 
         @Override
         public void compile(ArgumentContext argument) {
-            argument.compilation().magicText().textValue(argument.value())
-                    .ifPresent(text -> argument.write(argument.json().textNode(text)));
+            Optional<String> text = argument.compilation().magicText().textValue(argument.value());
+            if (text.isPresent()) {
+                argument.write(argument.json().textNode(text.get()));
+            }
         }
 
         @Override
@@ -163,24 +173,21 @@ final class ScalarKinds {
         @Override
         public void compile(ArgumentContext argument) {
             ParamSpec param = argument.param();
-            switch (argument.value()) {
-                case Expr.Name name -> {
-                    Optional<ConstantSpec> constant = param.constant(name.name());
-                    if (constant.isPresent()) {
-                        argument.write(constant.get().value());
-                    } else {
-                        List<String> names = constantNames(param);
-                        argument.error("has no constant " + name.name() + "." + Suggestions.didYouMean(name.name(), names)
-                                + " Use one of: " + listed(names) + ".");
-                    }
+            Expr value = argument.value();
+            if (value instanceof Expr.Name name) {
+                Optional<ConstantSpec> constant = param.constant(name.name());
+                if (constant.isPresent()) {
+                    argument.write(constant.get().value());
+                } else {
+                    List<String> names = param.constantNames();
+                    argument.error("has no constant " + name.name() + "." + Suggestions.didYouMean(name.name(), names)
+                            + " Use one of: " + listed(names) + ".");
                 }
-                case Expr.IntLiteral number -> argument.write(JsonValues.number(number.value()));
-                default -> argument.error("needs one of: " + listed(constantNames(param)) + ".");
+            } else if (value instanceof Expr.IntLiteral number) {
+                argument.write(JsonValues.number(number.value())); // the raw value of a constant
+            } else {
+                argument.error("needs one of: " + listed(param.constantNames()) + ".");
             }
-        }
-
-        static List<String> constantNames(ParamSpec param) {
-            return param.constants().stream().map(ConstantSpec::name).toList();
         }
 
         static String listed(List<String> names) {
@@ -238,7 +245,12 @@ final class ScalarKinds {
             if (param.length() > 0) {
                 return param.length();
             }
-            return param.constants().stream().mapToInt(c -> c.value().asInt()).max().orElse(-1) + 1;
+            // One flag per constant: the highest constant value + 1.
+            int highest = -1;
+            for (ConstantSpec constant : param.constants()) {
+                highest = Math.max(highest, constant.value().asInt());
+            }
+            return highest + 1;
         }
 
         /** The constants the value names, with day groups expanded. */
@@ -247,11 +259,14 @@ final class ScalarKinds {
             List<Expr> listed = value instanceof Expr.ListLiteral list ? list.elements() : List.of(value);
             List<Expr> expanded = new ArrayList<>();
             for (Expr element : listed) {
-                Optional<List<String>> group = element instanceof Expr.Name name
-                        ? argument.compilation().mapping().dayGroup(name.name())
-                        : Optional.empty();
+                Optional<List<String>> group = Optional.empty();
+                if (element instanceof Expr.Name name) {
+                    group = argument.compilation().mapping().dayGroup(name.name()); // WEEKDAYS, ...
+                }
                 if (group.isPresent()) {
-                    group.get().forEach(day -> expanded.add(new Expr.Name(day, element.range())));
+                    for (String day : group.get()) {
+                        expanded.add(new Expr.Name(day, element.range()));
+                    }
                 } else {
                     expanded.add(element);
                 }
@@ -261,17 +276,28 @@ final class ScalarKinds {
 
         private static Optional<ConstantSpec> constantFor(ArgumentContext argument, Expr element) {
             ParamSpec param = argument.param();
-            Optional<ConstantSpec> constant = switch (element) {
-                case Expr.Name name -> param.constant(name.name());
+            Optional<ConstantSpec> constant = Optional.empty();
+            if (element instanceof Expr.Name name) {
+                constant = param.constant(name.name());
+            } else if (element instanceof Expr.IntLiteral number) {
                 // Constants for numbers are named with an underscore, for example _15.
-                case Expr.IntLiteral number -> param.constant("_" + number.value());
-                default -> Optional.empty();
-            };
+                constant = param.constant("_" + number.value());
+            }
             if (constant.isEmpty()) {
                 String groups = param.constant("MON").isPresent() ? " or a day group (WEEKDAYS, WEEKENDS, EVERY_DAY)" : "";
-                argument.error(element, "needs a list of: " + EnumKind.listed(EnumKind.constantNames(param)) + groups + ".");
+                argument.error(element, "needs a list of: " + EnumKind.listed(param.constantNames()) + groups + ".");
             }
             return constant;
+        }
+
+        /** The constant whose value is {@code value}, or null. */
+        static ConstantSpec constantWithValue(ParamSpec param, int value) {
+            for (ConstantSpec constant : param.constants()) {
+                if (constant.value().asInt() == value) {
+                    return constant;
+                }
+            }
+            return null;
         }
 
         /** Day groups to try, the largest first. */
@@ -289,9 +315,10 @@ final class ScalarKinds {
                 if (!value.get(i).asBoolean()) {
                     continue;
                 }
-                int index = i;
-                ConstantSpec constant = param.constants().stream().filter(c -> c.value().asInt() == index).findFirst()
-                        .orElseThrow(() -> context.unrepresentable("flag " + index + " has no constant"));
+                ConstantSpec constant = constantWithValue(param, i);
+                if (constant == null) {
+                    throw context.unrepresentable("flag " + i + " has no constant");
+                }
                 // Constants for numbers are named with an underscore; write the number itself.
                 names.add(constant.name().matches("_\\d+") ? constant.name().substring(1) : constant.name());
             }
@@ -318,16 +345,17 @@ final class ScalarKinds {
         @Override
         public void compile(ArgumentContext argument) {
             DurationUnit unit = unitOf(argument);
-            switch (argument.value()) {
-                case Expr.DurationLiteral duration -> {
-                    if (duration.millis() % unit.millis() != 0) {
-                        argument.error("is stored in whole " + unitName(unit) + ", so this duration cannot be written exactly.");
-                    } else {
-                        argument.write(JsonValues.number(duration.millis() / unit.millis()));
-                    }
+            Expr value = argument.value();
+            if (value instanceof Expr.DurationLiteral duration) {
+                if (duration.millis() % unit.millis() != 0) {
+                    argument.error("is stored in whole " + unitName(unit) + ", so this duration cannot be written exactly.");
+                } else {
+                    argument.write(JsonValues.number(duration.millis() / unit.millis()));
                 }
-                case Expr.IntLiteral number -> argument.write(JsonValues.number(number.value()));
-                default -> argument.error("needs a duration, for example 30s, 5m or 1h30m.");
+            } else if (value instanceof Expr.IntLiteral number) {
+                argument.write(JsonValues.number(number.value())); // already in the parameter's unit
+            } else {
+                argument.error("needs a duration, for example 30s, 5m or 1h30m.");
             }
         }
 
@@ -360,10 +388,13 @@ final class ScalarKinds {
 
         @Override
         public void compile(ArgumentContext argument) {
-            switch (argument.value()) {
-                case Expr.ColorLiteral color -> argument.write(argument.json().numberNode(color.argb()));
-                case Expr.IntLiteral number -> argument.write(JsonValues.number(number.value()));
-                default -> argument.error("needs a color, for example #FF2196F3.");
+            Expr value = argument.value();
+            if (value instanceof Expr.ColorLiteral color) {
+                argument.write(argument.json().numberNode(color.argb()));
+            } else if (value instanceof Expr.IntLiteral number) {
+                argument.write(JsonValues.number(number.value()));
+            } else {
+                argument.error("needs a color, for example #FF2196F3.");
             }
         }
 

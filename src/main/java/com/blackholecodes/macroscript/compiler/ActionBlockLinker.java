@@ -12,8 +12,8 @@ import com.blackholecodes.macroscript.diagnostics.Diagnostics.SourceRange;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
 import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.parser.SourceParser.ParseResult;
-import com.blackholecodes.macroscript.parser.SourceParser;
+import com.blackholecodes.macroscript.parser.Parser.ParseResult;
+import com.blackholecodes.macroscript.parser.Parser;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -27,10 +27,14 @@ import java.util.Set;
 
 /**
  * Handles calls of action blocks: {@code callBlock("Name", ...)} and {@code block("Name", ...)}.
+ * An action block is a reusable list of actions, written in its own {@code .ms} file with
+ * {@code @actionBlock}.
+ *
+ * <p>Where it fits: compiler → <b>ActionBlockLinker</b> when a macro calls a block → JSON.
  *
  * <p>The first call of a block finds its {@code .ms} file, compiles it and gives it a
- * placeholder ID. Every block that the macro calls, directly or through other blocks, goes
- * into {@code macro.exportedActionBlocks} once.
+ * placeholder ID. Every block that the macro calls, directly or through other blocks, goes into
+ * {@code macro.exportedActionBlocks} once, so MacroDroid imports them together with the macro.
  */
 public final class ActionBlockLinker {
 
@@ -67,7 +71,13 @@ public final class ActionBlockLinker {
 
     /** The compiled blocks, for {@code macro.exportedActionBlocks}. */
     List<ObjectNode> exportedBlocks() {
-        return linked.values().stream().map(LinkedBlock::macro).filter(java.util.Objects::nonNull).toList();
+        List<ObjectNode> blocks = new ArrayList<>();
+        for (LinkedBlock block : linked.values()) {
+            if (block.macro() != null) {
+                blocks.add(block.macro());
+            }
+        }
+        return blocks;
     }
 
     /** The errors and warnings in the files of the called blocks. */
@@ -151,11 +161,16 @@ public final class ActionBlockLinker {
                 ok = false;
             } else if (input.type().isCollection()) {
                 Optional<Reference.Variable> variable = caller.references().resolveVariable(entry.value());
-                ok &= variable.isPresent() && writeVariable(caller, variable.get(), entry.key(), vars, dictionaries);
+                if (variable.isEmpty() || !writeVariable(caller, variable.get(), entry.key(), vars, dictionaries)) {
+                    ok = false;
+                }
             } else {
                 Optional<String> text = caller.magicText().textValue(entry.value());
-                text.ifPresent(t -> vars.put(entry.key(), t));
-                ok &= text.isPresent();
+                if (text.isPresent()) {
+                    vars.put(entry.key(), text.get());
+                } else {
+                    ok = false;
+                }
             }
         }
         return ok;
@@ -241,13 +256,15 @@ public final class ActionBlockLinker {
 
     private LinkedBlock compileBlock(String name, SourceUnit source) {
         Diagnostics diagnostics = new Diagnostics();
-        ParseResult parsed = SourceParser.parse(source.text());
+        ParseResult parsed = Parser.parse(source.text());
         diagnostics.addAll(parsed.diagnostics());
         Compilation compilation = new Compilation(mapping, diagnostics, this, guids);
         long guid = guids.next();
         ObjectNode macro = new MacroCompiler(compilation).compile(parsed.file(), source.baseName());
         macro.put("m_GUID", guid);
-        diagnostics.all().forEach(d -> blockDiagnostics.add(d.inFile(source.path())));
+        for (Diagnostic diagnostic : diagnostics.all()) {
+            blockDiagnostics.add(diagnostic.inFile(source.path()));
+        }
 
         Map<String, VariableSymbol> inputs = new LinkedHashMap<>();
         Map<String, VariableSymbol> outputs = new LinkedHashMap<>();

@@ -6,11 +6,27 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * An expression in MacroScript code.
+ * An expression in MacroScript code: a value, a name, a call or a calculation. The records in
+ * this file are the nodes of the syntax tree that the {@link com.blackholecodes.macroscript.parser.Parser}
+ * builds and the compiler reads.
+ *
+ * <p>Where it fits: .ms text → Lexer → Parser → <b>syntax tree</b> → compiler → JSON.
+ *
+ * <p>For example {@code count + 1 > 5} becomes
+ * <pre>
+ * Binary(GREATER,
+ *        Binary(ADD, Name("count"), IntLiteral(1)),
+ *        IntLiteral(5))
+ * </pre>
+ * Each record is one kind of expression. Code that handles expressions checks which kind it
+ * has with {@code instanceof}: {@code if (expr instanceof Expr.Name name) { ... name.name() ... }}.
+ *
+ * <p>Every node has a {@link #range()}: where it is in the source file, so error messages can
+ * point at it.
  *
  * <p>Also in this file: {@link StringPart}, {@link Operator}.
  */
-public sealed interface Expr {
+public interface Expr {
 
     SourceRange range();
 
@@ -30,19 +46,24 @@ public sealed interface Expr {
     record StringLiteral(List<StringPart> parts, SourceRange range) implements Expr {
 
         public boolean hasInterpolation() {
-            return parts.stream().anyMatch(part -> part instanceof StringPart.Interpolation);
+            for (StringPart part : parts) {
+                if (part instanceof StringPart.Interpolation) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** The text of the string, with escaped braces as plain braces and no interpolation. */
         public Optional<String> plainText() {
             StringBuilder text = new StringBuilder();
             for (StringPart part : parts) {
-                switch (part) {
-                    case StringPart.Text t -> text.append(t.text());
-                    case StringPart.EscapedBrace b -> text.append('{');
-                    case StringPart.Interpolation i -> {
-                        return Optional.empty();
-                    }
+                if (part instanceof StringPart.Text plain) {
+                    text.append(plain.text());
+                } else if (part instanceof StringPart.EscapedBrace) {
+                    text.append('{');
+                } else {
+                    return Optional.empty(); // an interpolation: the text is only known when the macro runs
                 }
             }
             return Optional.of(text.toString());
@@ -103,7 +124,7 @@ public sealed interface Expr {
     }
 
     /** One piece of a string literal: plain text, an interpolation or an escaped brace. */
-    public sealed interface StringPart {
+    public interface StringPart {
 
         /** Plain text, with escapes already resolved. */
         record Text(String text) implements StringPart {

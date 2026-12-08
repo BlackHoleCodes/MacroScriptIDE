@@ -1,5 +1,6 @@
 package com.blackholecodes.macroscript.decompiler;
 
+import com.blackholecodes.macroscript.ast.VarType;
 import com.blackholecodes.macroscript.compiler.Items.JsonPaths;
 import com.blackholecodes.macroscript.decompiler.Decompilation.UnrepresentableException;
 import com.blackholecodes.macroscript.decompiler.Decompilation.ValueContext;
@@ -17,7 +18,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,8 +25,13 @@ import java.util.Set;
 
 /**
  * Writes one trigger, constraint or action item as a MacroScript call, using the mapping to
- * turn fields back into arguments. An item that the mapping cannot describe exactly is
- * written as {@code raw("ClassType", {...})}, so nothing is lost.
+ * turn fields back into arguments.
+ *
+ * <p>Where it fits: JSON → decompiler → <b>ItemDecompiler</b> for each item → .ms text.
+ *
+ * <p>For example {@code {"m_classType": "VibrateAction", "m_vibratePattern": 1}} becomes
+ * {@code vibrate(SHORT_BUZZ)}. An item that the mapping cannot describe exactly is written as
+ * {@code raw("ClassType", {...})}, so nothing is lost.
  *
  * <p>Also in this file: {@link ActionBlockCalls}.
  */
@@ -70,8 +75,11 @@ final class ItemDecompiler {
     /** The call for an item, or an exception when it cannot be written with the mapping. */
     String mappedCall(JsonNode item, CommandCategory category, boolean statementLevel) {
         String classType = item.path("m_classType").asText();
-        CommandSpec spec = decompilation.mapping().commandByClassType(category, classType)
-                .orElseThrow(() -> new UnrepresentableException("No command for " + classType));
+        Optional<CommandSpec> found = decompilation.mapping().commandByClassType(category, classType);
+        if (found.isEmpty()) {
+            throw new UnrepresentableException("No command for " + classType);
+        }
+        CommandSpec spec = found.get();
         if (spec.status() == CommandStatus.SYNTAX) {
             throw new UnrepresentableException(classType + " is written with syntax");
         }
@@ -166,14 +174,17 @@ final class ItemDecompiler {
 
     /** Throws when the item has a field with a real value that no argument wrote. */
     private static void checkAllFieldsHandled(JsonNode node, Set<String> handled, String prefix) {
-        Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> field = fields.next();
+        for (Map.Entry<String, JsonNode> field : node.properties()) {
             String path = prefix + field.getKey();
             if (handled.contains(path) || isEmptyValue(field.getValue())) {
                 continue;
             }
-            boolean hasHandledChildren = handled.stream().anyMatch(h -> h.startsWith(path + "."));
+            boolean hasHandledChildren = false;
+            for (String handledPath : handled) {
+                if (handledPath.startsWith(path + ".")) {
+                    hasHandledChildren = true;
+                }
+            }
             if (field.getValue().isObject() && hasHandledChildren) {
                 checkAllFieldsHandled(field.getValue(), handled, path + ".");
             } else {
@@ -199,11 +210,11 @@ final class ItemDecompiler {
     String raw(JsonNode item, boolean statementLevel) {
         Set<String> skipped = statementLevel ? STATEMENT_FIELDS : IDENTITY_FIELDS;
         ObjectNode fields = JsonNodeFactory.instance.objectNode();
-        item.fields().forEachRemaining(field -> {
+        for (Map.Entry<String, JsonNode> field : item.properties()) {
             if (!skipped.contains(field.getKey())) {
                 fields.set(field.getKey(), field.getValue());
             }
-        });
+        }
         String classType = StringLiterals.quote(item.path("m_classType").asText());
         return fields.isEmpty() ? "raw(" + classType + ")" : "raw(" + classType + ", " + JsonSource.literal(fields) + ")";
     }
@@ -235,12 +246,10 @@ final class ItemDecompiler {
         /** Inputs are magic text, except dict and array inputs, which name a variable. */
         private static String inputs(Decompilation decompilation, JsonNode values, JsonNode dictionaries) {
             List<String> entries = new ArrayList<>();
-            Iterator<Map.Entry<String, JsonNode>> fields = values.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> field = fields.next();
+            for (Map.Entry<String, JsonNode> field : values.properties()) {
                 String value = field.getValue().asText();
-                boolean namesVariable = dictionaries.has(field.getKey())
-                        || (decompilation.variables().type(value).map(t -> t.isCollection()).orElse(false));
+                Optional<VarType> type = decompilation.variables().type(value);
+                boolean namesVariable = dictionaries.has(field.getKey()) || (type.isPresent() && type.get().isCollection());
                 String source = namesVariable
                         ? decompilation.variables().registerName(value) + decompilation.keySuffix(dictionaries.get(field.getKey()))
                         : decompilation.textLiteral(value);
@@ -251,9 +260,7 @@ final class ItemDecompiler {
 
         private static String variables(Decompilation decompilation, JsonNode values, JsonNode dictionaries) {
             List<String> entries = new ArrayList<>();
-            Iterator<Map.Entry<String, JsonNode>> fields = values.fields();
-            while (fields.hasNext()) {
-                Map.Entry<String, JsonNode> field = fields.next();
+            for (Map.Entry<String, JsonNode> field : values.properties()) {
                 String name = decompilation.variables().registerName(field.getValue().asText());
                 entries.add(field.getKey() + ": " + name + decompilation.keySuffix(dictionaries.get(field.getKey())));
             }

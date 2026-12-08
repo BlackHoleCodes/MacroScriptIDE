@@ -17,9 +17,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Compiles assignments to SetVariableAction. The fields that are written depend on the
- * type of the variable and the form of the value, as listed in the language reference
- * under "Assignment".
+ * Compiles assignments, such as {@code count += 1;}, to MacroDroid's SetVariableAction.
+ *
+ * <p>Where it fits: syntax tree → compiler → ActionCompiler → <b>AssignmentCompiler</b> → JSON.
+ *
+ * <p>The fields that are written depend on the type of the variable and the form of the value
+ * (the language reference lists them under "Assignment"). For example, for {@code int count}:
+ * <pre>
+ * count = 5;          "m_newIntValue": 5
+ * count++;            "m_intValueIncrement": true
+ * count = count * 2;  "m_intExpression": true, "m_expression": "{lv=count}*2"
+ * </pre>
  */
 public final class AssignmentCompiler {
 
@@ -73,15 +81,24 @@ public final class AssignmentCompiler {
             item.put("dictionaryOrArrayType", type.typeCode());
         }
 
-        boolean ok = switch (type) {
-            case BOOL -> assignBool(item, assignment, symbol);
-            case INT -> assignNumber(item, assignment, symbol, false);
-            case DECIMAL -> assignNumber(item, assignment, symbol, true);
-            case STRING -> assignString(item, assignment, symbol);
-            case COLOR -> assignColor(item, assignment);
-            case DICT, ARRAY -> assignCollection(item, assignment, symbol);
-        };
-        return ok ? Optional.of(item) : Optional.empty();
+        boolean ok;
+        if (type == VarType.BOOL) {
+            ok = assignBool(item, assignment, symbol);
+        } else if (type == VarType.INT) {
+            ok = assignNumber(item, assignment, symbol, false);
+        } else if (type == VarType.DECIMAL) {
+            ok = assignNumber(item, assignment, symbol, true);
+        } else if (type == VarType.STRING) {
+            ok = assignString(item, assignment, symbol);
+        } else if (type == VarType.COLOR) {
+            ok = assignColor(item, assignment);
+        } else {
+            ok = assignCollection(item, assignment, symbol); // dict or array
+        }
+        if (!ok) {
+            return Optional.empty();
+        }
+        return Optional.of(item);
     }
 
     /** The type of the value written to a dict or array entry: from a cast or the value. */
@@ -106,29 +123,32 @@ public final class AssignmentCompiler {
         if (assignment.op() != AssignOp.ASSIGN) {
             return wrongOperator(assignment, "a bool");
         }
-        switch (value) {
-            case Expr.BoolLiteral bool -> item.put("m_newBooleanValue", bool.value());
-            case Expr.Not not when isSameVariable(not.operand(), assignment.target()) -> item.put("m_booleanInvert", true);
-            case Expr.Call call when call.name().equals("prompt") -> {
-                return prompt(item, call);
-            }
-            case Expr.Name name -> {
-                Optional<Reference.Variable> other = compilation.references().resolveVariable(name);
-                if (other.isEmpty()) {
-                    return false;
-                }
-                if (other.get().symbol().type() != VarType.BOOL) {
-                    return typeMismatch(value, symbol, other.get().symbol().type());
-                }
-                item.set("m_otherBooleanVariable", other.get().symbol().toReference());
-            }
-            default -> {
-                compilation.error(value.range(), "A bool can be set to true, false, !" + assignment.target().name()
-                        + ", another bool variable or prompt(...).");
+        if (value instanceof Expr.BoolLiteral bool) {
+            item.put("m_newBooleanValue", bool.value());
+            return true;
+        }
+        if (value instanceof Expr.Not not && isSameVariable(not.operand(), assignment.target())) {
+            item.put("m_booleanInvert", true); // flag = !flag;
+            return true;
+        }
+        if (isCallTo(value, "prompt")) {
+            return prompt(item, (Expr.Call) value);
+        }
+        if (value instanceof Expr.Name name) {
+            Optional<Reference.Variable> other = compilation.references().resolveVariable(name);
+            if (other.isEmpty()) {
                 return false;
             }
+            VariableSymbol otherSymbol = other.get().symbol();
+            if (otherSymbol.type() != VarType.BOOL) {
+                return typeMismatch(value, symbol, otherSymbol.type());
+            }
+            item.set("m_otherBooleanVariable", otherSymbol.toReference());
+            return true;
         }
-        return true;
+        compilation.error(value.range(), "A bool can be set to true, false, !" + assignment.target().name()
+                + ", another bool variable or prompt(...).");
+        return false;
     }
 
     private boolean assignNumber(ObjectNode item, Stmt.Assignment assignment, VariableSymbol symbol, boolean decimal) {
@@ -159,35 +179,43 @@ public final class AssignmentCompiler {
             return expression(item, selfMagicText(assignment) + op.arithmetic().symbol() + rightText);
         }
 
-        switch (value) {
-            case Expr.IntLiteral number when !decimal -> item.put("m_newIntValue", number.value());
-            case Expr.IntLiteral number -> item.put("m_newDoubleValue", (double) number.value());
-            case Expr.DecimalLiteral number when decimal -> item.put("m_newDoubleValue", number.value());
-            case Expr.DecimalLiteral number -> {
+        if (value instanceof Expr.IntLiteral number) {
+            if (decimal) {
+                item.put("m_newDoubleValue", (double) number.value());
+            } else {
+                item.put("m_newIntValue", number.value());
+            }
+            return true;
+        }
+        if (value instanceof Expr.DecimalLiteral number) {
+            if (!decimal) {
                 return typeMismatch(value, symbol, VarType.DECIMAL);
             }
-            case Expr.Call call when call.name().equals("random") -> {
-                return random(item, call, decimal);
-            }
-            case Expr.Call call when call.name().equals("prompt") -> {
-                return prompt(item, call);
-            }
-            default -> {
-                VarType valueType = typeOf(value);
-                if (valueType != null && valueType != VarType.INT && valueType != VarType.DECIMAL) {
-                    return typeMismatch(value, symbol, valueType);
-                }
-                Optional<String> text = compilation.magicText().arithmetic(value);
-                return text.isPresent() && expression(item, text.get());
-            }
+            item.put("m_newDoubleValue", number.value());
+            return true;
         }
-        return true;
+        if (isCallTo(value, "random")) {
+            return random(item, (Expr.Call) value, decimal);
+        }
+        if (isCallTo(value, "prompt")) {
+            return prompt(item, (Expr.Call) value);
+        }
+        // Anything else is arithmetic, written as an expression MacroDroid calculates.
+        VarType valueType = typeOf(value);
+        if (valueType != null && valueType != VarType.INT && valueType != VarType.DECIMAL) {
+            return typeMismatch(value, symbol, valueType);
+        }
+        Optional<String> text = compilation.magicText().arithmetic(value);
+        if (text.isEmpty()) {
+            return false;
+        }
+        return expression(item, text.get());
     }
 
     private boolean assignString(ObjectNode item, Stmt.Assignment assignment, VariableSymbol symbol) {
         Expr value = assignment.value();
-        if (value instanceof Expr.Call call && call.name().equals("prompt") && assignment.op() == AssignOp.ASSIGN) {
-            return prompt(item, call);
+        if (isCallTo(value, "prompt") && assignment.op() == AssignOp.ASSIGN) {
+            return prompt(item, (Expr.Call) value);
         }
         String prefix;
         if (assignment.op() == AssignOp.ASSIGN) {
@@ -202,8 +230,11 @@ public final class AssignmentCompiler {
             return typeMismatch(value, symbol, valueType);
         }
         Optional<String> text = compilation.magicText().concatenation(value);
-        text.ifPresent(t -> item.put("m_newStringValue", prefix + t));
-        return text.isPresent();
+        if (text.isEmpty()) {
+            return false;
+        }
+        item.put("m_newStringValue", prefix + text.get());
+        return true;
     }
 
     private boolean assignColor(ObjectNode item, Stmt.Assignment assignment) {
@@ -249,7 +280,7 @@ public final class AssignmentCompiler {
     /** {@code random(min, max)}: an int or decimal between the two values. */
     private boolean random(ObjectNode item, Expr.Call call, boolean decimal) {
         List<Expr.Argument> args = call.arguments();
-        if (args.size() != 2 || args.stream().anyMatch(a -> a.name() != null)) {
+        if (args.size() != 2 || args.get(0).name() != null || args.get(1).name() != null) {
             compilation.error(call.range(), "random needs two values: random(1, 10).");
             return false;
         }
@@ -276,14 +307,14 @@ public final class AssignmentCompiler {
     }
 
     private Optional<Double> decimalLiteral(Expr expr) {
-        return switch (expr) {
-            case Expr.DecimalLiteral d -> Optional.of(d.value());
-            case Expr.IntLiteral i -> Optional.of((double) i.value());
-            default -> {
-                compilation.error(expr.range(), "random needs number literals: random(0.0, 1.0).");
-                yield Optional.empty();
-            }
-        };
+        if (expr instanceof Expr.DecimalLiteral number) {
+            return Optional.of(number.value());
+        }
+        if (expr instanceof Expr.IntLiteral number) {
+            return Optional.of((double) number.value());
+        }
+        compilation.error(expr.range(), "random needs number literals: random(0.0, 1.0).");
+        return Optional.empty();
     }
 
     /** {@code prompt(title: ..., message: ...)}: asks the user for the value when the macro runs. */
@@ -310,6 +341,10 @@ public final class AssignmentCompiler {
         return compilation.magicText().reference(reference).orElse("");
     }
 
+    private static boolean isCallTo(Expr expr, String name) {
+        return expr instanceof Expr.Call call && call.name().equals(name);
+    }
+
     private boolean isSameVariable(Expr expr, Stmt.Target target) {
         return expr instanceof Expr.Name name && name.name().equals(target.name()) && !target.isEntry();
     }
@@ -320,24 +355,46 @@ public final class AssignmentCompiler {
 
     /** The type of a value, or null when it cannot be known before the macro runs. */
     private VarType typeOf(Expr expr) {
-        return switch (expr) {
-            case Expr.IntLiteral i -> VarType.INT;
-            case Expr.DecimalLiteral d -> VarType.DECIMAL;
-            case Expr.BoolLiteral b -> VarType.BOOL;
-            case Expr.StringLiteral s -> VarType.STRING;
-            case Expr.ColorLiteral c -> VarType.COLOR;
-            case Expr.Cast c -> c.type();
-            case Expr.Name n -> compilation.scope().variable(n.name()).map(VariableSymbol::type).orElse(null);
-            case Expr.Binary b when b.operator().isArithmetic() -> {
-                VarType left = typeOf(b.left());
-                VarType right = typeOf(b.right());
-                if (left == VarType.STRING || right == VarType.STRING) {
-                    yield VarType.STRING;
-                }
-                yield left == VarType.DECIMAL || right == VarType.DECIMAL ? VarType.DECIMAL : left != null ? left : right;
+        if (expr instanceof Expr.IntLiteral) {
+            return VarType.INT;
+        }
+        if (expr instanceof Expr.DecimalLiteral) {
+            return VarType.DECIMAL;
+        }
+        if (expr instanceof Expr.BoolLiteral) {
+            return VarType.BOOL;
+        }
+        if (expr instanceof Expr.StringLiteral) {
+            return VarType.STRING;
+        }
+        if (expr instanceof Expr.ColorLiteral) {
+            return VarType.COLOR;
+        }
+        if (expr instanceof Expr.Cast cast) {
+            return cast.type();
+        }
+        if (expr instanceof Expr.Name name) {
+            Optional<VariableSymbol> variable = compilation.scope().variable(name.name());
+            if (variable.isEmpty()) {
+                return null;
             }
-            default -> null;
-        };
+            return variable.get().type();
+        }
+        if (expr instanceof Expr.Binary binary && binary.operator().isArithmetic()) {
+            VarType left = typeOf(binary.left());
+            VarType right = typeOf(binary.right());
+            if (left == VarType.STRING || right == VarType.STRING) {
+                return VarType.STRING; // "a" + 1 is text
+            }
+            if (left == VarType.DECIMAL || right == VarType.DECIMAL) {
+                return VarType.DECIMAL;
+            }
+            if (left != null) {
+                return left;
+            }
+            return right;
+        }
+        return null;
     }
 
     private boolean typeMismatch(Expr value, VariableSymbol symbol, VarType valueType) {

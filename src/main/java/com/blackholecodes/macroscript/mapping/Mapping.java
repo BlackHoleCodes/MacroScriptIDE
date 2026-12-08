@@ -23,8 +23,14 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The lookup table that the compiler, the decompiler and the editor share. It holds every
- * command from {@code macroscript-mapping.json} plus the language data the file defines.
+ * The command table: every trigger, constraint and action that MacroScript can use, read from
+ * {@code macroscript-mapping.json}. The compiler, the decompiler and the editor's completion all
+ * look commands up here, so adding a command to the JSON file is enough to support it.
+ *
+ * <p>For example {@code mapping.command(CommandCategory.ACTION, "setWifi")} gives the
+ * {@link CommandSpec} of the setWifi action (inside an {@code Optional}, which is empty for an
+ * unknown name): its MacroDroid class type ({@code SetWifiAction})
+ * and its parameters.
  *
  * <p>Use {@link MappingLoader#loadDefault()} to get the copy that ships with the program.
  *
@@ -58,10 +64,14 @@ public final class Mapping {
             Map<String, CommandSpec> byClassType = new LinkedHashMap<>();
             for (CommandSpec command : list) {
                 byName.put(command.name(), command);
-                command.aliases().forEach(alias -> byName.putIfAbsent(alias, command));
+                for (String alias : command.aliases()) {
+                    byName.putIfAbsent(alias, command);
+                }
                 // When two commands share a class type (an alias command), the callable one wins.
-                byClassType.merge(command.classType(), command,
-                        (existing, added) -> existing.status() == CommandStatus.ALIAS ? added : existing);
+                CommandSpec existing = byClassType.get(command.classType());
+                if (existing == null || existing.status() == CommandStatus.ALIAS) {
+                    byClassType.put(command.classType(), command);
+                }
             }
             commandLists.put(category, list);
             commandsByName.put(category, byName);
@@ -205,11 +215,11 @@ public final class Mapping {
             }
 
             Map<String, List<String>> dayGroups = new LinkedHashMap<>();
-            root.path("dayGroups").fields().forEachRemaining(entry -> {
+            for (Map.Entry<String, JsonNode> entry : root.path("dayGroups").properties()) {
                 if (entry.getValue().isArray()) {
                     dayGroups.put(entry.getKey(), strings(entry.getValue()));
                 }
-            });
+            }
 
             return new Mapping(
                     root.path("macroScriptVersion").asText(),
@@ -233,7 +243,9 @@ public final class Mapping {
             }
 
             Map<String, String> paramAliases = new LinkedHashMap<>();
-            node.path("paramAliases").fields().forEachRemaining(e -> paramAliases.put(e.getKey(), e.getValue().asText()));
+            for (Map.Entry<String, JsonNode> alias : node.path("paramAliases").properties()) {
+                paramAliases.put(alias.getKey(), alias.getValue().asText());
+            }
 
             return new CommandSpec(
                     node.path("name").asText(),
@@ -288,7 +300,9 @@ public final class Mapping {
 
         private static List<String> strings(JsonNode array) {
             List<String> list = new ArrayList<>();
-            array.forEach(item -> list.add(item.asText()));
+            for (JsonNode item : array) {
+                list.add(item.asText());
+            }
             return List.copyOf(list);
         }
     }

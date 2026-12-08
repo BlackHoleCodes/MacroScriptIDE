@@ -7,8 +7,8 @@ import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics;
 import com.blackholecodes.macroscript.mapping.Mapping.MappingLoader;
 import com.blackholecodes.macroscript.mapping.Mapping;
-import com.blackholecodes.macroscript.parser.SourceParser.ParseResult;
-import com.blackholecodes.macroscript.parser.SourceParser;
+import com.blackholecodes.macroscript.parser.Parser.ParseResult;
+import com.blackholecodes.macroscript.parser.Parser;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -28,9 +28,20 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
- * Compiles MacroScript files to MacroDroid export JSON. This is the entry point of the
- * compiler for the IDE and the command line.
+ * The compiler's front door: turns the text of a {@code .ms} file into MacroDroid export JSON.
+ * The IDE and the command line both call {@link #compile}.
  *
+ * <p>Where it fits: .ms text → Lexer → Parser → syntax tree → <b>compiler</b> → JSON.
+ *
+ * <p>What happens inside, in order:
+ * <ol>
+ *   <li>{@link com.blackholecodes.macroscript.parser.Parser#parse} reads the text into a
+ *       syntax tree ({@code MacroFile}).</li>
+ *   <li>A new {@link Compilation} holds the state for this one file.</li>
+ *   <li>{@link MacroCompiler} walks the tree, block by block, and builds the JSON.</li>
+ *   <li>The macro is wrapped the way MacroDroid's own exports are, with the action blocks it
+ *       calls in {@code exportedActionBlocks}.</li>
+ * </ol>
  * <pre>{@code
  * CompileResult result = new Compiler().compile(new SourceUnit(path, text), new DirectoryActionBlockResolver(projectRoot));
  * if (!result.hasErrors()) {
@@ -64,7 +75,7 @@ public final class Compiler {
      */
     public CompileResult compile(SourceUnit unit, ActionBlockResolver resolver) {
         Diagnostics diagnostics = new Diagnostics();
-        ParseResult parsed = SourceParser.parse(unit.text());
+        ParseResult parsed = Parser.parse(unit.text());
         diagnostics.addAll(parsed.diagnostics());
 
         GuidAllocator guids = new GuidAllocator();
@@ -75,14 +86,21 @@ public final class Compiler {
         List<ObjectNode> blocks = linker.exportedBlocks();
         if (!blocks.isEmpty()) {
             ArrayNode exported = macro.putArray("exportedActionBlocks");
-            blocks.forEach(exported::add);
+            for (ObjectNode block : blocks) {
+                exported.add(block);
+            }
         }
 
         List<Diagnostic> all = new ArrayList<>();
-        diagnostics.all().forEach(d -> all.add(d.inFile(unit.path())));
+        for (Diagnostic diagnostic : diagnostics.all()) {
+            all.add(diagnostic.inFile(unit.path()));
+        }
         all.addAll(linker.blockDiagnostics());
-        boolean failed = all.stream().anyMatch(Diagnostic::isError);
-        return new CompileResult(failed ? null : wrap(macro), List.copyOf(all));
+        CompileResult result = new CompileResult(null, List.copyOf(all));
+        if (result.hasErrors()) {
+            return result; // no output when there is an error
+        }
+        return new CompileResult(wrap(macro), List.copyOf(all));
     }
 
     /** Compiles text that calls no action blocks. */
@@ -112,7 +130,12 @@ public final class Compiler {
     public record CompileResult(ObjectNode output, List<Diagnostic> diagnostics) {
 
         public boolean hasErrors() {
-            return diagnostics.stream().anyMatch(Diagnostic::isError);
+            for (Diagnostic diagnostic : diagnostics) {
+                if (diagnostic.isError()) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** The output as indented JSON text. */
@@ -192,8 +215,11 @@ public final class Compiler {
                     if (Header.of(unit, 0, 0).isBlockNamed(name)) {
                         return Optional.of(unit);
                     }
-                } else if (headerOnDisk(file).map(header -> header.isBlockNamed(name)).orElse(false)) {
-                    return readFromDisk(file);
+                } else {
+                    Optional<Header> header = headerOnDisk(file);
+                    if (header.isPresent() && header.get().isBlockNamed(name)) {
+                        return readFromDisk(file);
+                    }
                 }
             }
             return Optional.empty();
@@ -208,7 +234,7 @@ public final class Compiler {
         private record Header(boolean actionBlock, String name, long modified, long size) {
 
             static Header of(SourceUnit unit, long modified, long size) {
-                MacroFile parsed = SourceParser.parse(unit.text()).file();
+                MacroFile parsed = Parser.parse(unit.text()).file();
                 return new Header(parsed.isActionBlock(), parsed.declaredName().orElse(unit.baseName()), modified, size);
             }
 

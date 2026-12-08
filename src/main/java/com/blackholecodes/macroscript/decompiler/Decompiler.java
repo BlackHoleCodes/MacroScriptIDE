@@ -21,11 +21,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Turns a MacroDroid macro export back into MacroScript. Each exported action block
- * becomes a file of its own.
+ * The decompiler's front door: turns a MacroDroid export (JSON) back into MacroScript. Each
+ * exported action block becomes a file of its own. This is the compiler run backwards.
  *
- * <p>Items that MacroScript cannot write with normal syntax become {@code raw(...)} calls,
- * so compiling the result gives the same macro.
+ * <p>Where it fits: JSON → <b>decompiler</b> → .ms text.
+ *
+ * <p>For example the item {@code {"m_classType": "SetWifiAction", "m_state": 1}} in the action
+ * list is written as the line {@code setWifi(TURN_OFF);}. Items that MacroScript cannot write
+ * with normal syntax become {@code raw("ClassType", {...})} calls, so compiling the result
+ * always gives the same macro back.
  *
  * <p>Also in this file: {@link DecompileResult}, {@link DecompiledFile}, {@link MacroDecompiler}.
  */
@@ -131,8 +135,14 @@ public final class Decompiler {
             SourceWriter constraints = constraintsBlock(macro.path("m_constraintList"), macro.path("m_isOrCondition").asBoolean());
             SourceWriter actions = new SourceWriter();
             new ActionDecompiler(decompilation).write(macro.path("m_actionList"), actions);
-            decompilation.variables().globals().forEach((name, type) -> declarations.add("global " + type.keyword() + " "
-                    + name + ";" + (decompilation.variables().isTypeGuessed(name) ? " // check the type: the export does not say it" : "")));
+            for (Map.Entry<String, VarType> global : decompilation.variables().globals().entrySet()) {
+                String name = global.getKey();
+                String declaration = "global " + global.getValue().keyword() + " " + name + ";";
+                if (decompilation.variables().isTypeGuessed(name)) {
+                    declaration += " // check the type: the export does not say it";
+                }
+                declarations.add(declaration);
+            }
 
             SourceWriter out = new SourceWriter();
             writeAnnotations(macro, out);
@@ -213,19 +223,26 @@ public final class Decompiler {
 
         /** The initial value, or null when it is the default for the type. */
         private static String initialValue(JsonNode variable, VarType type) {
-            return switch (type) {
-                case BOOL -> variable.path("m_booleanValue").asBoolean() ? "true" : null;
-                case INT -> variable.path("m_intValue").asLong(0) != 0 ? Long.toString(variable.path("m_intValue").asLong()) : null;
-                case DECIMAL -> variable.path("m_decimalValue").asDouble(0) != 0
-                        ? JsonSource.decimal(variable.path("m_decimalValue").asDouble()) : null;
-                case STRING -> variable.path("m_stringValue").asText("").isEmpty() ? null
-                        : StringLiterals.quote(variable.path("m_stringValue").asText());
-                case DICT, ARRAY -> {
-                    JsonNode entries = variable.path("dictionary").path("entries");
-                    yield entries.isArray() && !entries.isEmpty() ? DictionaryLiterals.literal(variable.path("dictionary")) : null;
+            // A default value (false, 0, "", empty) is left out of the declaration.
+            if (type == VarType.BOOL && variable.path("m_booleanValue").asBoolean()) {
+                return "true";
+            }
+            if (type == VarType.INT && variable.path("m_intValue").asLong(0) != 0) {
+                return Long.toString(variable.path("m_intValue").asLong());
+            }
+            if (type == VarType.DECIMAL && variable.path("m_decimalValue").asDouble(0) != 0) {
+                return JsonSource.decimal(variable.path("m_decimalValue").asDouble());
+            }
+            if (type == VarType.STRING && !variable.path("m_stringValue").asText("").isEmpty()) {
+                return StringLiterals.quote(variable.path("m_stringValue").asText());
+            }
+            if (type.isCollection()) {
+                JsonNode entries = variable.path("dictionary").path("entries");
+                if (entries.isArray() && !entries.isEmpty()) {
+                    return DictionaryLiterals.literal(variable.path("dictionary"));
                 }
-                case COLOR -> null;
-            };
+            }
+            return null;
         }
 
         // ----- triggers and constraints ------------------------------------------------------
@@ -261,9 +278,10 @@ public final class Decompiler {
                 if ("TriggerThatInvokedConstraint".equals(node.path("m_classType").asText())) {
                     references.putIfAbsent(node.path("m_siGuidThatInvoked").asLong(), node.path("m_triggerName").asText(null));
                 }
-                node.forEach(child -> collectTriggerReferences(child, references));
-            } else if (node.isArray()) {
-                node.forEach(child -> collectTriggerReferences(child, references));
+            }
+            // Look inside every field (of an object) or element (of an array).
+            for (JsonNode child : node) {
+                collectTriggerReferences(child, references);
             }
         }
 
@@ -308,7 +326,9 @@ public final class Decompiler {
                 return;
             }
             out.blankLine().open(name + " {");
-            lines.forEach(out::line);
+            for (String line : lines) {
+                out.line(line);
+            }
             out.close("}");
         }
     }

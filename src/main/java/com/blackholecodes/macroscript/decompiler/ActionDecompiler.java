@@ -9,21 +9,26 @@ import com.blackholecodes.macroscript.decompiler.SourceWriter.MetaLines;
 import com.blackholecodes.macroscript.mapping.CommandSpec.CommandCategory;
 import com.blackholecodes.macroscript.mapping.CommandSpec;
 import com.blackholecodes.macroscript.mapping.ParamSpec.ConstantSpec;
+import com.blackholecodes.macroscript.mapping.ParamSpec;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
- * Writes MacroDroid's flat action list as structured MacroScript statements. The open and
- * close marker actions (IfConditionAction ... EndIfAction, LoopAction ... EndLoopAction)
- * become braces again.
+ * Writes MacroDroid's flat action list as structured MacroScript statements: the reverse of
+ * the compiler's ActionCompiler.
  *
- * <p>When the markers do not pair up, or a marker has a form MacroScript cannot write, every
- * action is written as {@code raw(...)} in order. The compiler then gives back the same list.
+ * <p>Where it fits: JSON → decompiler → <b>ActionDecompiler</b> for the action list → .ms text.
+ *
+ * <p>The open and close marker actions become braces again: IfConditionAction, the actions
+ * after it and EndIfAction become {@code if (...) { ... }}. When the markers do not pair up, or
+ * a marker has a form MacroScript cannot write, every action is written as {@code raw(...)} in
+ * order. The compiler then gives back the same list.
  *
  * <p>Also in this file: {@link AssignmentDecompiler}.
  */
@@ -53,7 +58,9 @@ final class ActionDecompiler {
         if (!isWellFormed(actions)) {
             decompilation.warn("The action list has open and close actions that do not pair up. "
                     + "The actions are written as raw(...) calls.");
-            actions.forEach(item -> writeRaw(item, out));
+            for (JsonNode item : actions) {
+                writeRaw(item, out);
+            }
             return;
         }
         for (JsonNode item : actions) {
@@ -270,8 +277,14 @@ final class ActionDecompiler {
         if (variable != null && variable.isObject()) {
             String name = decompilation.variables().register(variable) + decompilation.keySuffix(item.get("varDictionaryKeys"));
             CommandSpec pause = decompilation.mapping().command(CommandCategory.ACTION, "pause").orElseThrow();
-            String unit = pause.param("unitForVariables").flatMap(p -> p.constantWithValue(item.path("unitForVariables")))
-                    .map(ConstantSpec::name).orElse("SECONDS");
+            String unit = "SECONDS";
+            Optional<ParamSpec> unitParam = pause.param("unitForVariables");
+            if (unitParam.isPresent()) {
+                Optional<ConstantSpec> constant = unitParam.get().constantWithValue(item.path("unitForVariables"));
+                if (constant.isPresent()) {
+                    unit = constant.get().name();
+                }
+            }
             return "wait(" + name + (unit.equals("SECONDS") ? "" : ", " + unit) + ")";
         }
         long seconds = item.path("m_delayInSeconds").asLong(1);
@@ -286,7 +299,9 @@ final class ActionDecompiler {
             return decompilation.items().mappedCall(item, CommandCategory.ACTION, true);
         }
         List<String> triggers = new ArrayList<>();
-        item.path("triggersToWaitFor").forEach(trigger -> triggers.add(decompilation.triggerCall(trigger)));
+        for (JsonNode trigger : item.path("triggersToWaitFor")) {
+            triggers.add(decompilation.triggerCall(trigger));
+        }
         if (triggers.isEmpty()) {
             throw new UnrepresentableException("waitFor with no trigger");
         }
@@ -361,11 +376,12 @@ final class ActionDecompiler {
             JsonNode keys = item.get("dictionaryKeys");
             boolean entry = keys != null && keys.isArray() && !keys.isEmpty();
             String target = name + (entry ? decompilation.keySuffix(keys) : "");
-            VarType type = entry
-                    ? VarType.fromTypeCode(item.path("dictionaryOrArrayType").asInt(-1))
-                            .orElseThrow(() -> new UnrepresentableException("An entry assignment with no type"))
-                    : VarType.fromTypeCode(item.path("m_variable").path("m_type").asInt(-1))
-                            .orElseThrow(() -> new UnrepresentableException("A variable with no type"));
+            int typeCode = entry ? item.path("dictionaryOrArrayType").asInt(-1) : item.path("m_variable").path("m_type").asInt(-1);
+            Optional<VarType> foundType = VarType.fromTypeCode(typeCode);
+            if (foundType.isEmpty()) {
+                throw new UnrepresentableException(entry ? "An entry assignment with no type" : "A variable with no type");
+            }
+            VarType type = foundType.get();
 
             if (item.path("m_userPrompt").asBoolean()) {
                 return target + " = prompt(" + String.join(", ", promptArguments(item)) + ")";

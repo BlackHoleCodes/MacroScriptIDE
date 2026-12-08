@@ -1,8 +1,7 @@
 package com.blackholecodes.macroscript.ide.editor;
 
-import com.blackholecodes.macroscript.parser.MacroScriptLexer;
-import org.antlr.v4.runtime.CharStreams;
-import org.antlr.v4.runtime.Vocabulary;
+import com.blackholecodes.macroscript.parser.Lexer.TokenType;
+import com.blackholecodes.macroscript.parser.Lexer;
 import org.fife.ui.rsyntaxtextarea.AbstractTokenMaker;
 import org.fife.ui.rsyntaxtextarea.AbstractTokenMakerFactory;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -21,21 +20,19 @@ import java.awt.Font;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.Locale;
 
 /**
- * Colours MacroScript code in the editor. Each line is split into tokens by the lexer that
- * ANTLR generates from the grammar, so the colouring always matches the language.
+ * Colours MacroScript code in the editor. Each line is split into tokens by the same
+ * {@link Lexer} that the compiler uses, so the colouring always matches the language.
+ * Each token then gets an RSyntaxTextArea token type, which decides its colour (see
+ * {@link EditorTheme}).
  *
  * <p>RSyntaxTextArea asks for one line at a time. A block comment that is still open at the
  * end of a line is continued on the next line through {@code initialTokenType}.
  *
- * <p>Also in this file: {@link Keywords}, {@link MacroScriptLanguage}, {@link EditorTheme}.
+ * <p>Also in this file: {@link MacroScriptLanguage}, {@link EditorTheme}.
  */
 public final class MacroScriptTokenMaker extends AbstractTokenMaker {
 
@@ -79,75 +76,101 @@ public final class MacroScriptTokenMaker extends AbstractTokenMaker {
     }
 
     /**
-     * Lexes {@code array[from, to)} and adds its tokens.
+     * Lexes {@code array[from, to)} with the MacroScript {@link Lexer} and adds its tokens.
      *
      * @return true when the line ends inside a block comment
      */
     private boolean addLexerTokens(char[] array, int from, int to, int documentOffset) {
-        MacroScriptLexer lexer = new MacroScriptLexer(CharStreams.fromString(new String(array, from, to - from)));
-        lexer.removeErrorListeners();
-        List<org.antlr.v4.runtime.Token> tokens = new ArrayList<>(lexer.getAllTokens());
+        List<Lexer.Token> tokens = Lexer.tokenize(new String(array, from, to - from));
         boolean openComment = false;
         for (int i = 0; i < tokens.size(); i++) {
-            org.antlr.v4.runtime.Token token = tokens.get(i);
-            int start = from + token.getStartIndex();
-            int end = from + token.getStopIndex();
-            int offset = documentOffset + token.getStartIndex();
-            int type = token.getType();
-            if (type == MacroScriptLexer.STRING_LITERAL || type == MacroScriptLexer.UNTERMINATED_STRING) {
-                addStringTokens(array, start, end, offset, type == MacroScriptLexer.STRING_LITERAL
-                        ? Token.LITERAL_STRING_DOUBLE_QUOTE : Token.ERROR_STRING_DOUBLE);
-                continue;
+            Lexer.Token token = tokens.get(i);
+            TokenType type = token.type();
+            if (type == TokenType.END_OF_FILE) {
+                break;
             }
-            if (type == MacroScriptLexer.UNTERMINATED_COMMENT) {
-                openComment = true;
+            int start = from + token.start();
+            int end = from + token.end() - 1; // RSyntaxTextArea wants the index of the last character
+            int offset = documentOffset + token.start();
+            if (type == TokenType.STRING_LITERAL) {
+                addStringTokens(array, start, end, offset, Token.LITERAL_STRING_DOUBLE_QUOTE);
+            } else if (type == TokenType.UNTERMINATED_STRING) {
+                addStringTokens(array, start, end, offset, Token.ERROR_STRING_DOUBLE);
+            } else {
+                if (type == TokenType.UNTERMINATED_COMMENT) {
+                    openComment = true;
+                }
+                addToken(array, start, end, colourOf(tokens, i), offset);
             }
-            addToken(array, start, end, tokenTypeOf(token, tokens, i), offset);
         }
         return openComment;
     }
 
-    /** Maps one lexer token to an RSyntaxTextArea token type. */
-    private static int tokenTypeOf(org.antlr.v4.runtime.Token token, List<org.antlr.v4.runtime.Token> tokens, int index) {
-        int type = token.getType();
-        if (Keywords.isKeywordToken(type)) {
-            return switch (type) {
-                case MacroScriptLexer.TRUE, MacroScriptLexer.FALSE, MacroScriptLexer.NULL -> Token.LITERAL_BOOLEAN;
-                default -> Token.RESERVED_WORD;
-            };
+    /** The RSyntaxTextArea token type (which decides the colour) of the token at {@code index}. */
+    private static int colourOf(List<Lexer.Token> tokens, int index) {
+        Lexer.Token token = tokens.get(index);
+        TokenType type = token.type();
+        if (type == TokenType.TRUE || type == TokenType.FALSE || type == TokenType.NULL) {
+            return Token.LITERAL_BOOLEAN;
         }
-        return switch (type) {
-            case MacroScriptLexer.IDENT -> identifierType(token, tokens, index);
-            case MacroScriptLexer.ANNOTATION -> Token.ANNOTATION;
-            case MacroScriptLexer.INT_LITERAL, MacroScriptLexer.DURATION_LITERAL -> Token.LITERAL_NUMBER_DECIMAL_INT;
-            case MacroScriptLexer.DECIMAL_LITERAL -> Token.LITERAL_NUMBER_FLOAT;
-            case MacroScriptLexer.COLOR_LITERAL -> Token.LITERAL_NUMBER_HEXADECIMAL;
-            case MacroScriptLexer.LINE_COMMENT -> Token.COMMENT_EOL;
-            case MacroScriptLexer.BLOCK_COMMENT -> Token.COMMENT_MULTILINE;
-            case MacroScriptLexer.DOC_COMMENT -> Token.COMMENT_DOCUMENTATION;
-            case MacroScriptLexer.UNTERMINATED_COMMENT -> token.getText().startsWith("/**")
-                    ? Token.COMMENT_DOCUMENTATION : Token.COMMENT_MULTILINE;
-            case MacroScriptLexer.WHITESPACE -> Token.WHITESPACE;
-            case MacroScriptLexer.LPAREN, MacroScriptLexer.RPAREN, MacroScriptLexer.LBRACE, MacroScriptLexer.RBRACE,
-                 MacroScriptLexer.LBRACKET, MacroScriptLexer.RBRACKET -> Token.SEPARATOR;
-            case MacroScriptLexer.ERROR_CHARACTER -> Token.ERROR_CHAR;
-            default -> Token.OPERATOR;
-        };
+        if (type.isKeyword()) {
+            return Token.RESERVED_WORD;
+        }
+        switch (type) {
+            case IDENT:
+                return identifierColour(tokens, index);
+            case ANNOTATION:
+                return Token.ANNOTATION;
+            case INT_LITERAL:
+            case DURATION_LITERAL:
+                return Token.LITERAL_NUMBER_DECIMAL_INT;
+            case DECIMAL_LITERAL:
+                return Token.LITERAL_NUMBER_FLOAT;
+            case COLOR_LITERAL:
+                return Token.LITERAL_NUMBER_HEXADECIMAL;
+            case LINE_COMMENT:
+                return Token.COMMENT_EOL;
+            case BLOCK_COMMENT:
+                return Token.COMMENT_MULTILINE;
+            case DOC_COMMENT:
+                return Token.COMMENT_DOCUMENTATION;
+            case UNTERMINATED_COMMENT:
+                return token.text().startsWith("/**") ? Token.COMMENT_DOCUMENTATION : Token.COMMENT_MULTILINE;
+            case WHITESPACE:
+                return Token.WHITESPACE;
+            case LPAREN:
+            case RPAREN:
+            case LBRACE:
+            case RBRACE:
+            case LBRACKET:
+            case RBRACKET:
+                return Token.SEPARATOR;
+            case ERROR_CHARACTER:
+                return Token.ERROR_CHAR;
+            default:
+                return Token.OPERATOR;
+        }
     }
 
     /** A name followed by '(' is a call. An UPPER_CASE name is a constant. */
-    private static int identifierType(org.antlr.v4.runtime.Token token, List<org.antlr.v4.runtime.Token> tokens, int index) {
+    private static int identifierColour(List<Lexer.Token> tokens, int index) {
         for (int next = index + 1; next < tokens.size(); next++) {
-            int nextType = tokens.get(next).getType();
-            if (nextType != MacroScriptLexer.WHITESPACE) {
-                if (nextType == MacroScriptLexer.LPAREN) {
+            TokenType nextType = tokens.get(next).type();
+            if (nextType != TokenType.WHITESPACE) {
+                if (nextType == TokenType.LPAREN) {
                     return Token.FUNCTION;
                 }
                 break;
             }
         }
-        String text = token.getText();
-        boolean upperCase = text.chars().anyMatch(Character::isLetter) && text.equals(text.toUpperCase(java.util.Locale.ROOT));
+        String text = tokens.get(index).text();
+        boolean hasLetter = false;
+        for (char c : text.toCharArray()) {
+            if (Character.isLetter(c)) {
+                hasLetter = true;
+            }
+        }
+        boolean upperCase = hasLetter && text.equals(text.toUpperCase(Locale.ROOT));
         return upperCase ? CONSTANT : Token.IDENTIFIER;
     }
 
@@ -225,41 +248,6 @@ public final class MacroScriptTokenMaker extends AbstractTokenMaker {
             return c == '{' || c == '(';
         }
         return false;
-    }
-
-    /**
-     * The keywords of MacroScript, read from the lexer that ANTLR generates from the grammar.
-     * The grammar is the only list of keywords, so the editor and the compiler cannot disagree.
-     */
-    public static final class Keywords {
-
-        private static final Map<String, Integer> KEYWORDS = readKeywords();
-
-        private Keywords() {
-        }
-
-        /** Every keyword, in grammar order. */
-        public static Set<String> all() {
-            return KEYWORDS.keySet();
-        }
-
-        /** True when the lexer token type is a keyword. */
-        public static boolean isKeywordToken(int tokenType) {
-            return KEYWORDS.containsValue(tokenType);
-        }
-
-        /** A keyword is a token whose text in the grammar is a fixed lower-case word, such as 'if'. */
-        private static Map<String, Integer> readKeywords() {
-            Vocabulary vocabulary = MacroScriptLexer.VOCABULARY;
-            Map<String, Integer> keywords = new LinkedHashMap<>();
-            for (int type = 1; type <= vocabulary.getMaxTokenType(); type++) {
-                String literal = vocabulary.getLiteralName(type);
-                if (literal != null && literal.matches("'[a-z]+'")) {
-                    keywords.put(literal.substring(1, literal.length() - 1), type);
-                }
-            }
-            return Collections.unmodifiableMap(keywords);
-        }
     }
 
     /** Registers MacroScript with RSyntaxTextArea: colouring and code folding. */

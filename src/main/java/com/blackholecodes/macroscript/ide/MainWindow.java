@@ -2,6 +2,7 @@ package com.blackholecodes.macroscript.ide;
 
 import com.blackholecodes.macroscript.Log;
 import com.blackholecodes.macroscript.diagnostics.Diagnostics.Diagnostic;
+import com.blackholecodes.macroscript.diagnostics.Diagnostics;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.fife.ui.rtextarea.SearchContext;
 import org.fife.ui.rtextarea.SearchEngine;
@@ -203,8 +204,8 @@ final class MainWindow extends JFrame {
 
         /** A short summary for the tool window title, for example "2 errors, 1 warning". */
         static String summary(List<Diagnostic> diagnostics) {
-            long errors = diagnostics.stream().filter(Diagnostic::isError).count();
-            long warnings = diagnostics.size() - errors;
+            int errors = Diagnostics.countErrors(diagnostics);
+            int warnings = diagnostics.size() - errors;
             return errors + (errors == 1 ? " error, " : " errors, ") + warnings + (warnings == 1 ? " warning" : " warnings");
         }
 

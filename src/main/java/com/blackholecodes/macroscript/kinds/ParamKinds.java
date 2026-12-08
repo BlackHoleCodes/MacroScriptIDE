@@ -46,7 +46,22 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The handler of each parameter kind.
+ * Finds the handler for each kind of command parameter. Every parameter in the mapping file has
+ * a kind (bool, int, enum, duration, app, ...), and each kind has one handler class that knows
+ * how to turn a MacroScript value into JSON and back.
+ *
+ * <p>Where it fits: compiler → CommandEmitter → <b>the handler of each argument's kind</b> → JSON
+ * (and the other way round in the decompiler).
+ *
+ * <p><b>Design: the "Strategy" pattern.</b> Every handler implements the same interface,
+ * {@link ParamKindHandler}, with two methods: {@code compile} and {@code decompile}. The
+ * compiler never needs to know which kind it is dealing with; it asks
+ * {@code ParamKinds.instance().handler(param.kind())} and calls the method. To support a new
+ * kind, write one new handler class and register it in the constructor below.
+ *
+ * <p>For example, a DURATION parameter stored in seconds: the handler of DURATION turns the
+ * MacroScript value {@code 1m30s} into the JSON number {@code 90}, and the decompiler turns
+ * {@code 90} back into {@code 1m30s}.
  *
  * <p>Also in this file: {@link ParamKindHandler}, {@link ArgumentContext}, {@link JsonValues},
  * {@link ValueHelpers}.
@@ -211,43 +226,61 @@ public final class ParamKinds {
          * @param magicText true when strings and bare variable names become magic text
          */
         public static Optional<JsonNode> convert(Compilation compilation, Expr value, boolean magicText) {
-            return switch (value) {
-                case Expr.IntLiteral i -> Optional.of(number(i.value()));
-                case Expr.DecimalLiteral d -> Optional.of(JSON.numberNode(d.value()));
-                case Expr.BoolLiteral b -> Optional.of(JSON.booleanNode(b.value()));
-                case Expr.NullLiteral n -> Optional.of(JSON.nullNode());
-                case Expr.ColorLiteral c -> Optional.of(JSON.numberNode(c.argb()));
-                case Expr.StringLiteral s -> string(compilation, s, magicText).map(JSON::textNode);
-                case Expr.ListLiteral list -> {
-                    ArrayNode array = JSON.arrayNode();
-                    for (Expr element : list.elements()) {
-                        Optional<JsonNode> converted = convert(compilation, element, magicText);
-                        if (converted.isEmpty()) {
-                            yield Optional.empty();
-                        }
-                        array.add(converted.get());
+            if (value instanceof Expr.IntLiteral number) {
+                return Optional.of(number(number.value()));
+            }
+            if (value instanceof Expr.DecimalLiteral number) {
+                return Optional.of(JSON.numberNode(number.value()));
+            }
+            if (value instanceof Expr.BoolLiteral bool) {
+                return Optional.of(JSON.booleanNode(bool.value()));
+            }
+            if (value instanceof Expr.NullLiteral) {
+                return Optional.of(JSON.nullNode());
+            }
+            if (value instanceof Expr.ColorLiteral color) {
+                return Optional.of(JSON.numberNode(color.argb()));
+            }
+            if (value instanceof Expr.StringLiteral literal) {
+                return textNode(string(compilation, literal, magicText));
+            }
+            if (value instanceof Expr.ListLiteral list) {
+                ArrayNode array = JSON.arrayNode();
+                for (Expr element : list.elements()) {
+                    Optional<JsonNode> converted = convert(compilation, element, magicText);
+                    if (converted.isEmpty()) {
+                        return Optional.empty();
                     }
-                    yield Optional.of(array);
+                    array.add(converted.get());
                 }
-                case Expr.ObjectLiteral object -> {
-                    ObjectNode node = JSON.objectNode();
-                    for (Expr.ObjectEntry entry : object.entries()) {
-                        Optional<JsonNode> converted = convert(compilation, entry.value(), magicText);
-                        if (converted.isEmpty()) {
-                            yield Optional.empty();
-                        }
-                        node.set(entry.key(), converted.get());
+                return Optional.of(array);
+            }
+            if (value instanceof Expr.ObjectLiteral object) {
+                ObjectNode node = JSON.objectNode();
+                for (Expr.ObjectEntry entry : object.entries()) {
+                    Optional<JsonNode> converted = convert(compilation, entry.value(), magicText);
+                    if (converted.isEmpty()) {
+                        return Optional.empty();
                     }
-                    yield Optional.of(node);
+                    node.set(entry.key(), converted.get());
                 }
-                case Expr.Name n when magicText -> compilation.magicText().reference(n).map(JSON::textNode);
-                case Expr.SysValue s when magicText -> compilation.magicText().reference(s).map(JSON::textNode);
-                case Expr.Index i when magicText -> compilation.magicText().reference(i).map(JSON::textNode);
-                default -> {
-                    compilation.error(value.range(), "Expected a literal value here (a number, string, bool, list or object).");
-                    yield Optional.empty();
-                }
-            };
+                return Optional.of(node);
+            }
+            boolean isReference = value instanceof Expr.Name || value instanceof Expr.SysValue
+                    || value instanceof Expr.Index;
+            if (magicText && isReference) {
+                return textNode(compilation.magicText().reference(value));
+            }
+            compilation.error(value.range(), "Expected a literal value here (a number, string, bool, list or object).");
+            return Optional.empty();
+        }
+
+        /** The text as a JSON string node, or empty when there is no text (after an error). */
+        private static Optional<JsonNode> textNode(Optional<String> text) {
+            if (text.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(JSON.textNode(text.get()));
         }
 
         /** The text of a string literal, as magic text or as plain text with no ${...} parts. */

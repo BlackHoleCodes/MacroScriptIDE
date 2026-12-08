@@ -2,7 +2,13 @@ package com.blackholecodes.macroscript.ast;
 
 import java.util.Optional;
 
-/** The seven variable types of MacroScript, with the MacroDroid type code of each. */
+/**
+ * The seven variable types of MacroScript, with what MacroDroid calls each one.
+ *
+ * <p>For example {@code int count;} declares a variable of type {@link #INT}. MacroDroid
+ * stores it with {@code "m_type": 1} (the {@link #typeCode()}), and a dict entry that holds an
+ * int has the type {@code "IntegerValue"} (the {@link #entryType()}).
+ */
 public enum VarType {
     BOOL("bool", 0, "BooleanValue", "booleanValue"),
     INT("int", 1, "IntegerValue", "intValue"),

@@ -7,7 +7,20 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * A parsed {@code .ms} file. A block that is not in the file is null.
+ * The syntax tree of a whole {@code .ms} file: its annotations and its four blocks. A block that
+ * is not in the file is null.
+ *
+ * <p>Where it fits: .ms text → Lexer → Parser → <b>syntax tree (this record)</b> → compiler → JSON.
+ *
+ * <p>For example
+ * <pre>
+ * &#64;name("Hello")
+ * triggers { shakeDevice(); }
+ * actions  { vibrate(SHORT_BUZZ); }
+ * </pre>
+ * becomes a MacroFile with one annotation ({@code name}), a triggers block with one
+ * {@link TriggerStatement}, no variables or constraints block (null), and an actions block with
+ * one statement.
  *
  * <p>Also in this file: {@link Annotation}, {@link Block}, {@link Declaration}, {@link Modifier},
  * {@link TriggerStatement}, {@link ConstraintStatement}, {@link ItemMeta}.
@@ -19,7 +32,12 @@ public record MacroFile(List<Annotation> annotations,
                         Block<Stmt> actions) {
 
     public Optional<Annotation> annotation(String name) {
-        return annotations.stream().filter(a -> a.name().equals(name)).findFirst();
+        for (Annotation annotation : annotations) {
+            if (annotation.name().equals(name)) {
+                return Optional.of(annotation);
+            }
+        }
+        return Optional.empty();
     }
 
     /** True when the file has {@code @actionBlock}. */
@@ -29,10 +47,11 @@ public record MacroFile(List<Annotation> annotations,
 
     /** The text of {@code @name("...")}, if the file has one with a plain string. */
     public Optional<String> declaredName() {
-        return annotation("name")
-                .map(Annotation::argument)
-                .filter(arg -> arg instanceof Expr.StringLiteral)
-                .flatMap(arg -> ((Expr.StringLiteral) arg).plainText());
+        Optional<Annotation> name = annotation("name");
+        if (name.isPresent() && name.get().argument() instanceof Expr.StringLiteral string) {
+            return string.plainText();
+        }
+        return Optional.empty();
     }
 
     public List<Declaration> declarations() {

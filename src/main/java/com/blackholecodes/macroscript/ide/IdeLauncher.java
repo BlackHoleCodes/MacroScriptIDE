@@ -19,7 +19,19 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Starts the IDE window.
+ * Starts the IDE window. {@link com.blackholecodes.macroscript.Main} calls {@link #launch} when
+ * the program is not run as a command line tool.
+ *
+ * <p>Where it fits: the IDE is a window around the same compiler and decompiler that the command
+ * line uses. This class sets up the look (FlatLaf), creates the {@link IdeController} and shows
+ * the window. It also turns on the terminal log ({@link com.blackholecodes.macroscript.Log}).
+ *
+ * <p><b>About Swing threads.</b> Swing draws the window and handles clicks on one thread, the
+ * "event dispatch thread". Code that touches the window must run there, which is what
+ * {@code SwingUtilities.invokeLater(() -> ...)} does: it queues the code in the
+ * {@code () -> ...} (a lambda, a small function written in place) to run on that thread. If
+ * that thread is busy for long, the window freezes; {@link FreezeReporter} prints what it is
+ * doing when that happens.
  *
  * <p>Also in this file: {@link FreezeReporter}.
  */
@@ -38,7 +50,9 @@ public final class IdeLauncher {
         Optional<Path> project = args.length > 0 && Files.isDirectory(Path.of(args[0]))
                 ? Optional.of(Path.of(args[0]))
                 : Optional.empty();
-        project.ifPresent(folder -> Log.info("Project folder from the command line: " + folder));
+        if (project.isPresent()) {
+            Log.info("Project folder from the command line: " + project.get());
+        }
         Runtime.getRuntime().addShutdownHook(new Thread(() -> Log.info("Java is shutting down"), "shutdown log"));
 
         // Start AWT on this thread first. On Linux, AWT names the app's windows after the

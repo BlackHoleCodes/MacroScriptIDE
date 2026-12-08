@@ -19,12 +19,21 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Compiles conditions to constraint items. Conditions are used in the constraints block,
- * in if, else if, while and do-while, and after {@code when}.
+ * Compiles conditions to MacroDroid constraint items. Conditions appear in the constraints
+ * block, in if, else if, while and do-while, and after {@code when}.
+ *
+ * <p>Where it fits: syntax tree → compiler → <b>ConditionCompiler</b> for each condition → JSON.
+ *
+ * <p>For example, with {@code int count;} declared, {@code count > 5} becomes
+ * <pre>
+ * {"m_classType": "MacroDroidVariableConstraint", "m_variable": {...count...},
+ *  "m_intValue": 5, "m_intGreaterThan": true}
+ * </pre>
+ * and a call such as {@code batteryLevel(...)} is compiled like any command from the mapping.
  *
  * <p>The top level of a condition becomes a flat list: {@code a && b} is a list with AND,
- * {@code a || b} is a list with OR (m_isOrCondition). Deeper logic becomes LogicConstraint
- * items.
+ * {@code a || b} is a list with OR ({@code m_isOrCondition}). Deeper logic, such as
+ * {@code a && (b || c)}, becomes LogicConstraint items with child constraints.
  */
 public final class ConditionCompiler {
 
@@ -75,7 +84,11 @@ public final class ConditionCompiler {
         if (isLogical(condition, Operator.OR)) {
             return list(flatten(condition, Operator.OR), true);
         }
-        return single(condition).map(item -> new ConstraintList(List.of(item), false));
+        Optional<ObjectNode> item = single(condition);
+        if (item.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new ConstraintList(List.of(item.get()), false));
     }
 
     /**
@@ -84,29 +97,33 @@ public final class ConditionCompiler {
      */
     public Optional<ConstraintList> compileBlock(List<ConstraintStatement> statements) {
         if (statements.size() == 1) {
-            return compile(statements.get(0).condition()).map(list -> withMeta(list, statements.get(0)));
+            ConstraintStatement statement = statements.get(0);
+            Optional<ConstraintList> list = compile(statement.condition());
+            if (list.isPresent()) {
+                for (ObjectNode item : list.get().items()) {
+                    Items.applyMeta(item, statement.meta());
+                }
+            }
+            return list;
         }
         List<ObjectNode> items = new ArrayList<>();
         boolean ok = true;
         for (ConstraintStatement statement : statements) {
-            List<Expr> parts = isLogical(statement.condition(), Operator.AND)
-                    ? flatten(statement.condition(), Operator.AND)
-                    : List.of(statement.condition());
+            List<Expr> parts = flatten(statement.condition(), Operator.AND);
             for (Expr part : parts) {
                 Optional<ObjectNode> item = single(part);
-                ok &= item.isPresent();
-                item.ifPresent(node -> {
-                    Items.applyMeta(node, statement.meta());
-                    items.add(node);
-                });
+                if (item.isPresent()) {
+                    Items.applyMeta(item.get(), statement.meta());
+                    items.add(item.get());
+                } else {
+                    ok = false;
+                }
             }
         }
-        return ok ? Optional.of(new ConstraintList(List.copyOf(items), false)) : Optional.empty();
-    }
-
-    private static ConstraintList withMeta(ConstraintList list, ConstraintStatement statement) {
-        list.items().forEach(item -> Items.applyMeta(item, statement.meta()));
-        return list;
+        if (!ok) {
+            return Optional.empty();
+        }
+        return Optional.of(new ConstraintList(List.copyOf(items), false));
     }
 
     private Optional<ConstraintList> list(List<Expr> parts, boolean isOr) {
@@ -114,69 +131,116 @@ public final class ConditionCompiler {
         boolean ok = true;
         for (Expr part : parts) {
             Optional<ObjectNode> item = single(part);
-            ok &= item.isPresent();
-            item.ifPresent(items::add);
+            if (item.isPresent()) {
+                items.add(item.get());
+            } else {
+                ok = false; // keep going, so the errors of the other parts are reported too
+            }
         }
-        return ok ? Optional.of(new ConstraintList(List.copyOf(items), isOr)) : Optional.empty();
+        if (!ok) {
+            return Optional.empty();
+        }
+        return Optional.of(new ConstraintList(List.copyOf(items), isOr));
     }
 
     // ----- one constraint ----------------------------------------------------------------
 
     /** Compiles a condition to exactly one constraint item. */
     public Optional<ObjectNode> single(Expr condition) {
-        return switch (condition) {
-            case Expr.Binary b when b.operator() == Operator.AND -> logic(LOGIC_AND, flatten(b, Operator.AND));
-            case Expr.Binary b when b.operator() == Operator.OR -> logic(LOGIC_OR, flatten(b, Operator.OR));
-            case Expr.Binary b when b.operator().isComparison() -> comparison(b.operator(), b.left(), b.right(), b);
-            case Expr.Not not -> negated(not.operand(), not);
-            case Expr.Call call -> call(call);
-            case Expr.MethodCall method -> method(method, false);
-            case Expr.Name n -> booleanVariable(n, true);
-            case Expr.Index i -> booleanVariable(i, true);
-            case Expr.Cast c -> booleanVariable(c, true);
-            case Expr.BoolLiteral b -> {
-                compilation.error(b.range(), "A condition cannot be the literal " + b.value() + ".");
-                yield Optional.empty();
+        if (condition instanceof Expr.Binary binary) {
+            Operator operator = binary.operator();
+            if (operator == Operator.AND) {
+                return logic(LOGIC_AND, flatten(binary, Operator.AND));
             }
-            default -> {
-                compilation.error(condition.range(), "This is not a condition. Use a constraint call, a comparison "
-                        + "such as count > 5, or a bool variable.");
-                yield Optional.empty();
+            if (operator == Operator.OR) {
+                return logic(LOGIC_OR, flatten(binary, Operator.OR));
             }
-        };
+            if (operator.isComparison()) {
+                return comparison(operator, binary.left(), binary.right(), binary);
+            }
+        }
+        if (condition instanceof Expr.Not not) {
+            return negated(not.operand(), not);
+        }
+        if (condition instanceof Expr.Call call) {
+            return call(call);
+        }
+        if (condition instanceof Expr.MethodCall method) {
+            return method(method, false);
+        }
+        if (condition instanceof Expr.Name || condition instanceof Expr.Index || condition instanceof Expr.Cast) {
+            return booleanVariable(condition, true);
+        }
+        if (condition instanceof Expr.BoolLiteral bool) {
+            compilation.error(bool.range(), "A condition cannot be the literal " + bool.value() + ".");
+            return Optional.empty();
+        }
+        compilation.error(condition.range(), "This is not a condition. Use a constraint call, a comparison "
+                + "such as count > 5, or a bool variable.");
+        return Optional.empty();
     }
 
+    /**
+     * {@code !operand}. Where MacroDroid has a "not" form of the constraint it is used
+     * ({@code !(a < b)} becomes {@code a >= b}); otherwise the item is wrapped in a NOT logic item.
+     */
     private Optional<ObjectNode> negated(Expr operand, Expr.Not not) {
-        return switch (operand) {
-            case Expr.Not inner -> single(inner.operand());
-            case Expr.Name n -> booleanVariable(n, false);
-            case Expr.Index i -> booleanVariable(i, false);
-            case Expr.Cast c -> booleanVariable(c, false);
-            case Expr.MethodCall method -> method(method, true);
-            case Expr.Binary b when b.operator().isComparison() ->
-                    comparison(b.operator().negated(), b.left(), b.right(), not);
-            case Expr.Call call when call.name().equals("triggeredBy") -> triggeredBy(call, true);
-            default -> single(operand).map(child -> logicItem(LOGIC_NOT, List.of(child)));
-        };
+        if (operand instanceof Expr.Not inner) {
+            return single(inner.operand()); // !!a is a
+        }
+        if (operand instanceof Expr.Name || operand instanceof Expr.Index || operand instanceof Expr.Cast) {
+            return booleanVariable(operand, false);
+        }
+        if (operand instanceof Expr.MethodCall method) {
+            return method(method, true);
+        }
+        if (operand instanceof Expr.Binary binary && binary.operator().isComparison()) {
+            return comparison(binary.operator().negated(), binary.left(), binary.right(), not);
+        }
+        if (operand instanceof Expr.Call call && call.name().equals("triggeredBy")) {
+            return triggeredBy(call, true);
+        }
+        Optional<ObjectNode> child = single(operand);
+        if (child.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(logicItem(LOGIC_NOT, List.of(child.get())));
     }
 
     private Optional<ObjectNode> call(Expr.Call call) {
-        return switch (call.name()) {
-            case "xor" -> {
-                if (call.arguments().size() < 2 || call.arguments().stream().anyMatch(a -> a.name() != null)) {
-                    compilation.error(call.range(), "xor needs two or more conditions: xor(a, b).");
-                    yield Optional.empty();
-                }
-                yield logic(LOGIC_XOR, call.arguments().stream().map(Expr.Argument::value).toList());
+        String name = call.name();
+        if (name.equals("xor")) {
+            return xor(call);
+        }
+        if (name.equals("triggeredBy")) {
+            return triggeredBy(call, false);
+        }
+        if (name.equals("confirm")) {
+            compilation.error(call.range(), "confirm() must be the whole condition of an if or else if.");
+            return Optional.empty();
+        }
+        if (name.equals("raw")) {
+            return compilation.helpers().raw(call);
+        }
+        // Any other name is a constraint from the mapping file, such as batteryLevel(...).
+        return compilation.commands().compileCall(CommandCategory.CONSTRAINT, call);
+    }
+
+    /** {@code xor(a, b, ...)}: exactly one of the conditions is true. */
+    private Optional<ObjectNode> xor(Expr.Call call) {
+        List<Expr> operands = new ArrayList<>();
+        boolean hasNamedArgument = false;
+        for (Expr.Argument argument : call.arguments()) {
+            operands.add(argument.value());
+            if (argument.name() != null) {
+                hasNamedArgument = true;
             }
-            case "triggeredBy" -> triggeredBy(call, false);
-            case "confirm" -> {
-                compilation.error(call.range(), "confirm() must be the whole condition of an if or else if.");
-                yield Optional.empty();
-            }
-            case "raw" -> compilation.helpers().raw(call);
-            default -> compilation.commands().compileCall(CommandCategory.CONSTRAINT, call);
-        };
+        }
+        if (operands.size() < 2 || hasNamedArgument) {
+            compilation.error(call.range(), "xor needs two or more conditions: xor(a, b).");
+            return Optional.empty();
+        }
+        return logic(LOGIC_XOR, operands);
     }
 
     private Optional<ObjectNode> logic(int option, List<Expr> operands) {
@@ -184,17 +248,25 @@ public final class ConditionCompiler {
         boolean ok = true;
         for (Expr operand : operands) {
             Optional<ObjectNode> child = single(operand);
-            ok &= child.isPresent();
-            child.ifPresent(children::add);
+            if (child.isPresent()) {
+                children.add(child.get());
+            } else {
+                ok = false;
+            }
         }
-        return ok ? Optional.of(logicItem(option, children)) : Optional.empty();
+        if (!ok) {
+            return Optional.empty();
+        }
+        return Optional.of(logicItem(option, children));
     }
 
     private static ObjectNode logicItem(int option, List<ObjectNode> children) {
         ObjectNode item = Items.create(LOGIC_CONSTRAINT);
         item.put("m_option", option);
         ArrayNode array = item.putArray("m_childConstraints");
-        children.forEach(array::add);
+        for (ObjectNode child : children) {
+            array.add(child);
+        }
         return item;
     }
 
@@ -240,10 +312,11 @@ public final class ConditionCompiler {
                     + variable.symbol().name() + " == 5.");
             return Optional.empty();
         }
-        return variableItem(variable, type).map(item -> {
-            item.put("m_booleanValue", expected);
-            return item;
-        });
+        Optional<ObjectNode> item = variableItem(variable, type);
+        if (item.isPresent()) {
+            item.get().put("m_booleanValue", expected);
+        }
+        return item;
     }
 
     private Optional<ObjectNode> comparison(Operator op, Expr left, Expr right, Expr whole) {
@@ -253,8 +326,11 @@ public final class ConditionCompiler {
             return comparison(op.mirrored(), right, left, whole);
         }
         if (isInterpolatedString(left)) {
-            return compilation.magicText().text((Expr.StringLiteral) left)
-                    .flatMap(text -> compareValue(op, text, right, COMPARE_TYPE_STRING));
+            Optional<String> text = compilation.magicText().text((Expr.StringLiteral) left);
+            if (text.isEmpty()) {
+                return Optional.empty();
+            }
+            return compareValue(op, text.get(), right, COMPARE_TYPE_STRING);
         }
         if (!ReferenceResolver.looksLikeReference(left)) {
             compilation.error(whole.range(), "One side of a comparison must be a variable or a sys value.");
@@ -268,10 +344,19 @@ public final class ConditionCompiler {
         if (reference.get() instanceof Reference.Variable variable) {
             return variableComparison(op, variable, castType, right, whole);
         }
+        // A sys value or loop alias: MacroDroid compares those with a CompareValueConstraint.
         Optional<String> leftText = compilation.magicText().reference(reference.get());
-        VarType knownType = castType != null ? castType : reference.get().knownType();
-        int compareType = compareTypeFor(knownType != null ? knownType : literalType(right), op);
-        return leftText.flatMap(text -> compareValue(op, text, right, compareType));
+        if (leftText.isEmpty()) {
+            return Optional.empty();
+        }
+        VarType knownType = castType;
+        if (knownType == null) {
+            knownType = reference.get().knownType();
+        }
+        if (knownType == null) {
+            knownType = literalType(right);
+        }
+        return compareValue(op, leftText.get(), right, compareTypeFor(knownType, op));
     }
 
     private Optional<ObjectNode> variableComparison(Operator op, Reference.Variable variable, VarType castType,
@@ -287,20 +372,22 @@ public final class ConditionCompiler {
         } else {
             type = variable.symbol().type();
         }
-        return switch (type) {
-            case BOOL -> boolComparison(op, variable, right, whole);
-            case INT, DECIMAL -> numberComparison(op, variable, type, right, whole);
-            case STRING -> stringComparison(op, variable, right, whole);
-            case DICT, ARRAY -> {
-                compilation.error(whole.range(), "Cannot compare " + type.withArticle() + ". Use .containsKey(k) or "
-                        + ".containsValue(v), or compare one entry.");
-                yield Optional.empty();
-            }
-            case COLOR -> {
-                compilation.error(whole.range(), "MacroDroid cannot compare color variables.");
-                yield Optional.empty();
-            }
-        };
+        if (type == VarType.BOOL) {
+            return boolComparison(op, variable, right, whole);
+        }
+        if (type == VarType.INT || type == VarType.DECIMAL) {
+            return numberComparison(op, variable, type, right, whole);
+        }
+        if (type == VarType.STRING) {
+            return stringComparison(op, variable, right, whole);
+        }
+        if (type == VarType.COLOR) {
+            compilation.error(whole.range(), "MacroDroid cannot compare color variables.");
+            return Optional.empty();
+        }
+        compilation.error(whole.range(), "Cannot compare " + type.withArticle() + ". Use .containsKey(k) or "
+                + ".containsValue(v), or compare one entry.");
+        return Optional.empty();
     }
 
     private Optional<ObjectNode> boolComparison(Operator op, Reference.Variable variable, Expr right, Expr whole) {
@@ -310,10 +397,11 @@ public final class ConditionCompiler {
             return Optional.empty();
         }
         boolean expected = bool.value() == (op == Operator.EQUAL);
-        return variableItem(variable, VarType.BOOL).map(item -> {
-            item.put("m_booleanValue", expected);
-            return item;
-        });
+        Optional<ObjectNode> item = variableItem(variable, VarType.BOOL);
+        if (item.isPresent()) {
+            item.get().put("m_booleanValue", expected);
+        }
+        return item;
     }
 
     private Optional<ObjectNode> numberComparison(Operator op, Reference.Variable variable, VarType type,
@@ -339,19 +427,20 @@ public final class ConditionCompiler {
             return Optional.empty();
         }
         ObjectNode item = found.get();
-        switch (right) {
-            case Expr.IntLiteral number when type == VarType.INT -> item.put("m_intValue", number.value());
-            case Expr.IntLiteral number -> item.put("m_doubleValue", (double) number.value());
-            case Expr.DecimalLiteral number when type == VarType.DECIMAL -> item.put("m_doubleValue", number.value());
-            case Expr.DecimalLiteral number -> {
+        if (right instanceof Expr.IntLiteral number) {
+            if (type == VarType.INT) {
+                item.put("m_intValue", number.value());
+            } else {
+                item.put("m_doubleValue", (double) number.value());
+            }
+        } else if (right instanceof Expr.DecimalLiteral number) {
+            if (type != VarType.DECIMAL) {
                 compilation.error(right.range(), "An int cannot be compared with a decimal number.");
                 return Optional.empty();
             }
-            default -> {
-                if (!writeNumberOperand(item, right)) {
-                    return Optional.empty();
-                }
-            }
+            item.put("m_doubleValue", number.value());
+        } else if (!writeNumberOperand(item, right)) {
+            return Optional.empty();
         }
         switch (op) {
             case NOT_EQUAL -> item.put("m_intNotEqual", true);
@@ -391,8 +480,11 @@ public final class ConditionCompiler {
             }
         }
         Optional<String> expression = compilation.magicText().arithmetic(right);
-        expression.ifPresent(text -> item.put("m_expression", text));
-        return expression.isPresent();
+        if (expression.isEmpty()) {
+            return false;
+        }
+        item.put("m_expression", expression.get());
+        return true;
     }
 
     private Optional<ObjectNode> stringComparison(Operator op, Reference.Variable variable, Expr right, Expr whole) {
@@ -405,13 +497,16 @@ public final class ConditionCompiler {
         if (text.isEmpty()) {
             return Optional.empty();
         }
-        return variableItem(variable, VarType.STRING).map(item -> {
-            item.put("m_stringValue", text.get());
-            item.put("m_stringComparisonType", STRING_EQUALS);
-            item.put("m_stringEqual", op == Operator.EQUAL);
-            item.put("checkCase", true);
-            return item;
-        });
+        Optional<ObjectNode> found = variableItem(variable, VarType.STRING);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        ObjectNode item = found.get();
+        item.put("m_stringValue", text.get());
+        item.put("m_stringComparisonType", STRING_EQUALS);
+        item.put("m_stringEqual", op == Operator.EQUAL);
+        item.put("checkCase", true);
+        return Optional.of(item);
     }
 
     /** {@code s.contains("a")}, {@code d.containsKey("k")} and the other methods. */
@@ -423,8 +518,11 @@ public final class ConditionCompiler {
         Expr argument = method.arguments().get(0).value();
         Expr target = method.target();
         if (isInterpolatedString(target)) {
-            return compilation.magicText().text((Expr.StringLiteral) target)
-                    .flatMap(text -> compareValueMethod(method, text, argument, negate));
+            Optional<String> text = compilation.magicText().text((Expr.StringLiteral) target);
+            if (text.isEmpty()) {
+                return Optional.empty();
+            }
+            return compareValueMethod(method, text.get(), argument, negate);
         }
         if (!ReferenceResolver.looksLikeReference(target)) {
             compilation.error(target.range(), "." + method.method() + "(...) needs a variable or a sys value in front.");
@@ -447,8 +545,11 @@ public final class ConditionCompiler {
                     + variable.symbol().name() + "' is " + type.withArticle() + ".");
             return Optional.empty();
         }
-        return compilation.magicText().reference(reference.get())
-                .flatMap(text -> compareValueMethod(method, text, argument, negate));
+        Optional<String> text = compilation.magicText().reference(reference.get());
+        if (text.isEmpty()) {
+            return Optional.empty();
+        }
+        return compareValueMethod(method, text.get(), argument, negate);
     }
 
     private Optional<ObjectNode> stringMethod(Expr.MethodCall method, Reference.Variable variable, Expr argument,
@@ -625,14 +726,22 @@ public final class ConditionCompiler {
 
     /** The type of a literal, or null for anything else. */
     private static VarType literalType(Expr expr) {
-        return switch (expr) {
-            case Expr.IntLiteral i -> VarType.INT;
-            case Expr.DecimalLiteral d -> VarType.DECIMAL;
-            case Expr.BoolLiteral b -> VarType.BOOL;
-            case Expr.StringLiteral s -> VarType.STRING;
-            case Expr.Cast c -> c.type();
-            default -> null;
-        };
+        if (expr instanceof Expr.IntLiteral) {
+            return VarType.INT;
+        }
+        if (expr instanceof Expr.DecimalLiteral) {
+            return VarType.DECIMAL;
+        }
+        if (expr instanceof Expr.BoolLiteral) {
+            return VarType.BOOL;
+        }
+        if (expr instanceof Expr.StringLiteral) {
+            return VarType.STRING;
+        }
+        if (expr instanceof Expr.Cast cast) {
+            return cast.type();
+        }
+        return null;
     }
 
     private static boolean isInterpolatedString(Expr expr) {
